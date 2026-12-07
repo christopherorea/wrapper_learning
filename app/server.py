@@ -43,7 +43,7 @@ READER_DIR = APP_DIR / "reader"
 CATEGORIES = ("notes", "tasks", "pres")  # las colecciones de siempre, sin lector.yaml
 READER_SCRIPTS = ("breaks.js", "mastery.js", "dashboard.js", "decisiones.js")  # lista cerrada: nada mas se sirve desde reader/
 KNOWHOW_MAX_ANSWER = 20000  # caracteres de una respuesta libre en /api/knowhow/check
-FUENTES_EXTS = {".md", ".html", ".pdf", ".py", ".txt", ".json", ".yaml", ".yml", ".png", ".jpg", ".svg"}
+FUENTES_EXTS = {".md", ".html", ".pdf", ".py", ".txt", ".json", ".yaml", ".yml", ".png", ".jpg", ".jpeg", ".svg", ".ipynb"}
 FUENTES_TEXT_EXTS = {".md", ".py", ".txt", ".yaml", ".yml"}
 _knowhow_cache = {"key": None, "payload": None}
 
