@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Servidor MCP (stdio) de memoria a largo plazo: da al agente acceso a las colecciones del lector.yaml.
+"""Servidor MCP (stdio y HTTP) de memoria a largo plazo: da al agente acceso a las colecciones del lector.yaml.
 
 Solo usa la biblioteca estandar (mas el lector de configuracion del proyecto), sin el SDK de mcp.
-Fase 1: solo lectura. Herramientas:
-  listar(coleccion?)            indice: ruta, titulo y primera linea de cada archivo
-  buscar(texto, coleccion?)     fragmentos que contienen el texto
-  leer(coleccion, ruta)         contenido de un archivo (recortado a MAX_LEER caracteres)
+Herramientas:
+  listar(coleccion?)                        indice: ruta, titulo y primera linea de cada archivo
+  buscar(texto, coleccion?)                 fragmentos que contienen el texto
+  leer(coleccion, ruta)                     contenido de un archivo (recortado a MAX_LEER caracteres)
+  escribir(coleccion, ruta, contenido, ...) crea o sobrescribe un archivo dentro de una coleccion
+  editar(coleccion, ruta, ...)              edita o agrega texto a un archivo existente
 
 Uso:  python app/mcp_memoria.py [--config lector.yaml]
 """
@@ -23,8 +25,10 @@ sys.path.insert(0, str(AQUI))
 import configuracion as C  # noqa: E402
 
 EXTENSIONES = {".md", ".html", ".txt"}
-MAX_LEER = 12000
-MAX_RESULTADOS = 15
+MAX_LEER = 6000
+MAX_RESULTADOS = 10
+MAX_TITULO = 70
+MAX_SKILL_DESC = 100
 VERSION_PROTOCOLO = "2024-11-05"
 
 
@@ -43,22 +47,20 @@ def archivos(coleccion):
     return sorted(p for p in raiz.rglob("*") if p.is_file() and p.suffix.lower() in EXTENSIONES)
 
 
-def resumen(ruta):
-    """Titulo (primer encabezado) y primera linea de texto."""
-    titulo, primera = ruta.stem, ""
+def titulo_archivo(ruta):
+    """Primer encabezado markdown (o nombre del archivo), recortado."""
+    titulo = ruta.stem
     try:
         for linea in ruta.read_text(encoding="utf-8", errors="replace").splitlines():
             t = linea.strip()
             if not t:
                 continue
-            if t.startswith("#") and titulo == ruta.stem:
+            if t.startswith("#"):
                 titulo = t.lstrip("# ").strip()
-            elif not t.startswith("#"):
-                primera = t[:160]
-                break
+            break
     except OSError:
         pass
-    return titulo, primera
+    return titulo[:MAX_TITULO] + ("..." if len(titulo) > MAX_TITULO else "")
 
 
 def elegir(cfg, id_):
@@ -71,13 +73,20 @@ def elegir(cfg, id_):
 
 
 def herramienta_listar(cfg, args):
+    filtro = (args.get("filtro") or "").strip().lower()
     salida = []
     for col in elegir(cfg, args.get("coleccion")):
-        salida.append("## %s (%s)" % (col.titulo, col.id))
+        items = []
+        raiz = col.ruta.resolve()
         for p in archivos(col):
-            titulo, primera = resumen(p)
-            rel = p.relative_to(col.ruta.resolve()).as_posix()
-            salida.append("- %s | %s | %s" % (rel, titulo, primera))
+            rel = p.relative_to(raiz).as_posix()
+            titulo = titulo_archivo(p)
+            if filtro and filtro not in rel.lower() and filtro not in titulo.lower():
+                continue
+            items.append("- %s | %s" % (rel, titulo))
+        if items:
+            salida.append("## %s (%s)" % (col.titulo, col.id))
+            salida.extend(items)
     return "\n".join(salida) or "(vacio)"
 
 
@@ -85,6 +94,7 @@ def herramienta_buscar(cfg, args):
     texto = (args.get("texto") or "").strip().lower()
     if not texto:
         raise ValueError("texto es obligatorio")
+    limite = min(max(int(args.get("limite") or MAX_RESULTADOS), 1), 30)
     salida = []
     for col in elegir(cfg, args.get("coleccion")):
         raiz = col.ruta.resolve()
@@ -95,26 +105,120 @@ def herramienta_buscar(cfg, args):
                 continue
             for n, linea in enumerate(lineas, 1):
                 if texto in linea.lower():
-                    salida.append("%s/%s:%d: %s" % (col.id, p.relative_to(raiz).as_posix(), n, linea.strip()[:200]))
-                    if len(salida) >= MAX_RESULTADOS:
-                        return "\n".join(salida) + "\n(resultados recortados)"
+                    salida.append("%s/%s:%d: %s" % (col.id, p.relative_to(raiz).as_posix(), n, linea.strip()[:120]))
+                    if len(salida) >= limite:
+                        return "\n".join(salida) + "\n(recortado a %d)" % limite
     return "\n".join(salida) or "sin resultados"
 
 
-def herramienta_leer(cfg, args):
+def _resolver_destino(cfg, args):
     col = elegir(cfg, args.get("coleccion"))
     if len(col) != 1:
         raise ValueError("coleccion es obligatoria")
+    ruta_rel = (args.get("ruta") or "").strip()
+    if not ruta_rel:
+        raise ValueError("ruta es obligatoria")
     raiz = col[0].ruta.resolve()
-    destino = (raiz / (args.get("ruta") or "")).resolve()
-    if raiz != destino and raiz not in destino.parents:
+    destino = (raiz / ruta_rel).resolve()
+    if raiz not in destino.parents:
         raise ValueError("ruta fuera de la coleccion")
-    if not destino.is_file() or destino.suffix.lower() not in EXTENSIONES:
+    if destino.suffix.lower() not in EXTENSIONES:
+        raise ValueError("extension no permitida (%s); usa: %s" % (destino.suffix or "sin extension", ", ".join(sorted(EXTENSIONES))))
+    return col[0], raiz, destino
+
+
+def herramienta_leer(cfg, args):
+    _col, _raiz, destino = _resolver_destino(cfg, args)
+    if not destino.is_file():
+        raise ValueError("archivo no encontrado: %s" % args.get("ruta"))
+    todas = destino.read_text(encoding="utf-8", errors="replace").splitlines()
+    total = len(todas)
+    inicio = max(int(args.get("inicio") or 1), 1)
+    lineas_max = args.get("lineas")
+    fin = total if lineas_max is None else min(total, inicio - 1 + max(int(lineas_max), 1))
+    seleccion = todas[inicio - 1:fin]
+
+    acum, salida = 0, []
+    ultima = inicio - 1
+    for offset, linea in enumerate(seleccion):
+        if salida and acum + len(linea) + 1 > MAX_LEER:
+            break
+        salida.append(linea)
+        acum += len(linea) + 1
+        ultima = inicio + offset
+
+    texto = "\n".join(salida)
+    if ultima < total:
+        texto += "\n\n[mostradas lineas %d-%d de %d; usa inicio=%d para continuar]" % (inicio, ultima, total, ultima + 1)
+    return texto
+
+
+def herramienta_escribir(cfg, args):
+    col, raiz, destino = _resolver_destino(cfg, args)
+    contenido = args.get("contenido")
+    if contenido is None or not isinstance(contenido, str):
+        raise ValueError("contenido es obligatorio")
+    sobrescribir = bool(args.get("sobrescribir", False))
+    if destino.exists() and not sobrescribir:
+        rel = destino.relative_to(raiz).as_posix()
+        raise ValueError("el archivo ya existe: %s/%s (usa sobrescribir=true o editar)" % (col.id, rel))
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(contenido, encoding="utf-8")
+    rel = destino.relative_to(raiz).as_posix()
+    lineas = len(contenido.splitlines())
+    return "Escrito: %s/%s (%d caracteres, %d lineas)" % (col.id, rel, len(contenido), lineas)
+
+
+def _aplicar_reemplazo(texto, buscar, reemplazar, reemplazar_todo):
+    if not buscar:
+        raise ValueError("buscar no puede estar vacio")
+    conteo = texto.count(buscar)
+    if conteo == 0:
+        raise ValueError("texto a buscar no encontrado: %r" % buscar[:80])
+    if conteo > 1 and not reemplazar_todo:
+        raise ValueError("texto a buscar aparece %d veces; hazlo mas especifico o usa reemplazar_todo=true" % conteo)
+    return texto.replace(buscar, reemplazar) if reemplazar_todo else texto.replace(buscar, reemplazar, 1)
+
+
+def herramienta_editar(cfg, args):
+    col, raiz, destino = _resolver_destino(cfg, args)
+    if not destino.is_file():
         raise ValueError("archivo no encontrado: %s" % args.get("ruta"))
     texto = destino.read_text(encoding="utf-8", errors="replace")
-    if len(texto) > MAX_LEER:
-        texto = texto[:MAX_LEER] + "\n\n[recortado: %d caracteres mas]" % (len(texto) - MAX_LEER)
-    return texto
+    cambios = args.get("cambios")
+    buscar = args.get("buscar")
+    agregar = args.get("agregar")
+    reemplazar_todo = bool(args.get("reemplazar_todo", False))
+
+    if cambios is None and buscar is None and agregar is None:
+        raise ValueError("indica 'buscar'+'reemplazar', 'cambios', o 'agregar'")
+
+    nuevo = texto
+    aplicados = 0
+    if cambios is not None:
+        if not isinstance(cambios, list) or not cambios:
+            raise ValueError("cambios debe ser una lista no vacia de {buscar, reemplazar}")
+        for c in cambios:
+            if not isinstance(c, dict) or "buscar" not in c or "reemplazar" not in c:
+                raise ValueError("cada cambio requiere 'buscar' y 'reemplazar'")
+            nuevo = _aplicar_reemplazo(nuevo, c["buscar"], c["reemplazar"], reemplazar_todo)
+            aplicados += 1
+    if buscar is not None:
+        reemplazar = args.get("reemplazar")
+        if reemplazar is None:
+            raise ValueError("reemplazar es obligatorio cuando se usa buscar")
+        nuevo = _aplicar_reemplazo(nuevo, buscar, reemplazar, reemplazar_todo)
+        aplicados += 1
+    if agregar is not None:
+        if not isinstance(agregar, str) or not agregar:
+            raise ValueError("agregar debe ser un texto no vacio")
+        sep = "" if (not nuevo or nuevo.endswith("\n")) else "\n"
+        nuevo = nuevo + sep + agregar
+        aplicados += 1
+
+    destino.write_text(nuevo, encoding="utf-8")
+    rel = destino.relative_to(raiz).as_posix()
+    return "Editado: %s/%s (%d cambio(s), %d caracteres)" % (col.id, rel, aplicados, len(nuevo))
 
 
 def _rutas_texto(cfg=None):
@@ -137,11 +241,19 @@ def _frontmatter(texto):
     return campos
 
 
+def _resumen_skill(desc):
+    desc = (desc or "").strip()
+    if len(desc) <= MAX_SKILL_DESC:
+        return desc
+    corte = desc[:MAX_SKILL_DESC].rsplit(" ", 1)[0]
+    return (corte or desc[:MAX_SKILL_DESC]) + "..."
+
+
 def herramienta_skills_listar(cfg, args):
     salida = []
     for d in sorted(p for p in SKILLS.glob("*") if (p / "SKILL.md").is_file()):
         fm = _frontmatter((d / "SKILL.md").read_text(encoding="utf-8", errors="replace"))
-        salida.append("- %s: %s" % (d.name, fm.get("description", "")))
+        salida.append("- %s: %s" % (d.name, _resumen_skill(fm.get("description", ""))))
     return "\n".join(salida) or "(sin skills en %s)" % SKILLS
 
 
@@ -190,12 +302,33 @@ HERRAMIENTAS = {
     "verificar_numeracion": (herramienta_verificar_numeracion,
                              "Revisa la numeracion de una task o nota (.md) o de una carpeta. Ruta relativa a una coleccion.",
                              {"ruta": {"type": "string"}}, ["ruta"]),
-    "listar": (herramienta_listar, "Indice de notas y tasks (ruta, titulo, primera linea). Usalo primero, antes de leer.",
-               {"coleccion": {"type": "string", "description": "id de la coleccion (opcional)"}}, []),
-    "buscar": (herramienta_buscar, "Busca texto en notas y tasks y devuelve coleccion/ruta:linea: fragmento.",
-               {"texto": {"type": "string"}, "coleccion": {"type": "string"}}, ["texto"]),
-    "leer": (herramienta_leer, "Lee un archivo de una coleccion. ruta es relativa a la coleccion, como la devuelve listar.",
-             {"coleccion": {"type": "string"}, "ruta": {"type": "string"}}, ["coleccion", "ruta"]),
+    "listar": (herramienta_listar, "Indice compacto (ruta | titulo). Usa 'coleccion' y 'filtro' para ahorrar tokens.",
+               {"coleccion": {"type": "string", "description": "id de la coleccion (opcional)"},
+                "filtro": {"type": "string", "description": "texto para filtrar por nombre o titulo (opcional)"}}, []),
+    "buscar": (herramienta_buscar, "Busca texto y devuelve coleccion/ruta:linea: fragmento.",
+               {"texto": {"type": "string"}, "coleccion": {"type": "string"},
+                "limite": {"type": "integer", "description": "maximo de resultados (defecto 10)"}}, ["texto"]),
+    "leer": (herramienta_leer, "Lee un archivo de una coleccion (soporta inicio y lineas para leer solo un tramo).",
+             {"coleccion": {"type": "string"}, "ruta": {"type": "string"},
+              "inicio": {"type": "integer", "description": "linea inicial 1-based (opcional)"},
+              "lineas": {"type": "integer", "description": "cantidad de lineas a leer (opcional)"}}, ["coleccion", "ruta"]),
+    "escribir": (herramienta_escribir,
+                 "Crea o sobrescribe un archivo (.md, .html, .txt) dentro de una coleccion. Ideal para redactar primero el borrador y luego estilizarlo con editar.",
+                 {"coleccion": {"type": "string"},
+                  "ruta": {"type": "string"},
+                  "contenido": {"type": "string"},
+                  "sobrescribir": {"type": "boolean", "description": "true para sobrescribir si ya existe (por defecto false)"}},
+                 ["coleccion", "ruta", "contenido"]),
+    "editar": (herramienta_editar,
+               "Edita un archivo existente en una coleccion: reemplaza texto ('buscar'+'reemplazar' o lista 'cambios') y/o agrega al final ('agregar').",
+               {"coleccion": {"type": "string"},
+                "ruta": {"type": "string"},
+                "buscar": {"type": "string"},
+                "reemplazar": {"type": "string"},
+                "reemplazar_todo": {"type": "boolean"},
+                "cambios": {"type": "array", "items": {"type": "object", "properties": {"buscar": {"type": "string"}, "reemplazar": {"type": "string"}}, "required": ["buscar", "reemplazar"]}},
+                "agregar": {"type": "string"}},
+               ["coleccion", "ruta"]),
 }
 
 
