@@ -128,6 +128,11 @@ def create_app(config=None):
     def index():
         return send_from_directory(READER_DIR, "index.html")
 
+    @flask_app.get("/favicon.svg")
+    @flask_app.get("/favicon.ico")
+    def favicon():
+        return send_from_directory(READER_DIR, "favicon.svg", mimetype="image/svg+xml")
+
     @flask_app.get("/vendor/mermaid.min.js")
     def vendor_mermaid():
         return send_from_directory(READER_DIR / "vendor", "mermaid.min.js")
