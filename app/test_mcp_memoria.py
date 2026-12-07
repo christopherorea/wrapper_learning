@@ -147,3 +147,10 @@ def test_leer_por_rango_de_lineas(cfg_tmp):
     assert "linea 4" not in tramo and "linea 8" not in tramo
     assert "usa inicio=8 para continuar" in tramo
 
+
+def test_rutas_advierte_usar_herramientas_mcp(cfg_tmp):
+    texto, err = call(cfg_tmp, "rutas", {})
+    assert not err
+    assert "NOTA MCP:" in texto
+    assert "NO uses el editor local" in texto
+

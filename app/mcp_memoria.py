@@ -227,7 +227,8 @@ def _rutas_texto(cfg=None):
         cmd += ["--config", str(cfg.archivo)]
     hecho = subprocess.run(cmd, cwd=str(RAIZ),
                            capture_output=True, text=True, encoding="utf-8", timeout=30)
-    return (hecho.stdout or hecho.stderr).strip()
+    texto = (hecho.stdout or hecho.stderr).strip()
+    return texto + "\nNOTA MCP: Estas rutas son internas del servidor. Para leer, crear o editar usa las herramientas MCP (leer, escribir, editar) con 'coleccion' y 'ruta' relativa; NO uses el editor local sobre estas rutas."
 
 
 def _frontmatter(texto):
@@ -298,7 +299,7 @@ HERRAMIENTAS = {
     "skills_listar": (herramienta_skills_listar, "Lista las skills de metodologia (nombre y descripcion).", {}, []),
     "skill_cargar": (herramienta_skill_cargar, "Devuelve las instrucciones completas de una skill. Cargala solo cuando la vayas a seguir.",
                      {"nombre": {"type": "string"}}, ["nombre"]),
-    "rutas": (herramienta_rutas, "Mapa de donde vive cada cosa (tasks, notas, metodologia, indice) segun lector.yaml.", {}, []),
+    "rutas": (herramienta_rutas, "Mapa de ubicaciones (referencia interna; para operar archivos usa leer/escribir/editar del MCP).", {}, []),
     "verificar_numeracion": (herramienta_verificar_numeracion,
                              "Revisa la numeracion de una task o nota (.md) o de una carpeta. Ruta relativa a una coleccion.",
                              {"ruta": {"type": "string"}}, ["ruta"]),
