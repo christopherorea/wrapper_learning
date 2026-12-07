@@ -1,0 +1,9 @@
+# Dependencias del lector y de las skills. Lo normal es correr `python instalar.py`, que crea .venv e instala esto.
+# A mano:
+#   python -m venv .venv
+#   .venv\Scripts\python -m pip install -r requirements.txt     (Windows)
+#   .venv/bin/python -m pip install -r requirements.txt         (Linux / macOS)
+flask>=3.0,<4
+pyyaml>=6.0,<7
+requests>=2.31,<3
+pytest>=8.0,<10

@@ -1,0 +1,30 @@
+services:
+  memoria-mcp:
+    image: memoria-mcp:latest
+    build: .
+    container_name: memoria-mcp-server
+    ports:
+      - "8001:8001"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8001
+      - MCP_TRANSPORT=http
+      - SKILLS_DIR=/skills
+    volumes:
+      - ${MEMORIA_DIR:-./seed/memoria}:/data
+      - ${SKILLS_DIR:-./seed/skills}:/skills
+
+  memoria-lector:
+    image: memoria-mcp:latest
+    container_name: memoria-lector-web
+    entrypoint: ["python", "exec.py", "--config", "/data/lector.yaml"]
+    ports:
+      - "8765:8765"
+    environment:
+      - FUENTES_DIR=/fuentes
+      - FUENTES_HOST_ROOT=${FUENTES_HOST_ROOT:-}
+    volumes:
+      - ${MEMORIA_DIR:-./seed/memoria}:/data
+      - ${SKILLS_DIR:-./seed/skills}:/skills
+      - ${FUENTES_PROYECTOS_DIR:-./seed/vacio}:/fuentes/01_Proyectos:ro
+      - ${FUENTES_ARCHIVOS_DIR:-./seed/vacio}:/fuentes/03_Archivos_y_Wrapped:ro

@@ -1,0 +1,35 @@
+servidor:
+  host: 127.0.0.1
+  puerto: 8765
+
+colecciones:
+  - id: notas
+    titulo: Notas
+    ruta: seed/memoria/notas
+    color: "#2563eb"
+  - id: tasks
+    titulo: Investigaciones
+    ruta: seed/memoria/tasks
+  - id: pres
+    titulo: Presentaciones
+    ruta: seed/memoria/pres
+  - id: skills
+    titulo: Skills
+    ruta: seed/skills
+    color: "#10b981"
+
+excluir: []
+
+modulos:
+  decisiones:
+    coleccion: tasks
+  dominio:
+    knowhow: seed/memoria/knowhow
+    corpus: [notas, tasks]
+
+ubicaciones:
+  tasks: tasks
+  notas: notas
+  metodologia: seed/memoria/tasks/00_METODOLOGIA_TASK.md
+  indice_notas: seed/memoria/notas/0.0_INDICE_MAESTRO.md
+  tabla_de_skills: seed/memoria/notas/0.1_WRAPPER_PERSONAL.md

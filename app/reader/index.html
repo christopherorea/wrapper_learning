@@ -1,0 +1,1625 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Notes &amp; Tasks — Lector</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="vendor/mermaid.min.js"></script>
+<script src="breaks.js"></script>
+<script src="mastery.js"></script>
+<script src="dashboard.js"></script>
+<script src="decisiones.js"></script>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1b1b1b; --muted: #6b7280;
+    --border: #e2e5ea; --accent: #2563eb; --accent-soft: #eaf1ff;
+    --code-bg: #f1f3f6; --notes-color: #2563eb; --tasks-color: #d97706; --pres-color: #7c3aed; --danger: #c62828;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14161a; --panel: #1c1f24; --text: #e6e7ea; --muted: #9aa1ac;
+      --border: #2b2f36; --accent: #6ea8fe; --accent-soft: #1d2c46;
+      --code-bg: #22262c; --notes-color: #6ea8fe; --tasks-color: #f0b458; --pres-color: #c4a4fb; --danger: #ef9a9a;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; height: 100%; overflow: hidden; }
+  #app { display: grid; grid-template-columns: 300px 1fr; grid-template-rows: auto 1fr auto;
+    height: 100vh; transition: grid-template-columns .15s; }
+  #app.sidebar-collapsed { grid-template-columns: 0 1fr; }
+  #app.sidebar-collapsed aside { display: none; }
+  #app.footer-collapsed footer { display: none; }
+  .sidebarbtn { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; border: 1px solid var(--border);
+    background: var(--accent-soft); color: var(--text); padding: 7px 12px; border-radius: 8px; font-size: 13px; }
+  .sidebarbtn:hover { border-color: var(--accent); }
+  @media (max-width: 760px) {
+    html, body { height: auto; overflow: auto; }
+    #app { display: block; height: auto; min-height: 100vh; }
+    header { flex-wrap: wrap; padding: 10px 12px; }
+    header h1 { font-size: 14px; }
+    .reloadbtn { font-size: 12px; padding: 6px 9px; }
+    aside { max-height: 34vh; border-right: none; border-bottom: 1px solid var(--border); }
+    #app.sidebar-collapsed aside { display: none; max-height: 0; border: none; }
+    main { padding: 16px; }
+    footer { padding: 8px 12px; font-size: 12px; }
+    #current-file { margin-left: 0; flex-basis: 100%; }
+  }
+  header { grid-column: 1 / 3; grid-row: 1; padding: 14px 18px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0; }
+  header h1 span { color: var(--muted); font-weight: 400; }
+  #generated-at { font-size: 12px; color: var(--muted); margin-right: auto; }
+  .reloadbtn { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; border: 1px solid var(--border);
+    background: var(--accent-soft); color: var(--text); padding: 7px 12px; border-radius: 8px; font-size: 13px; }
+  .reloadbtn:hover { border-color: var(--accent); }
+  aside { grid-column: 1; grid-row: 2; overflow-y: auto; border-right: 1px solid var(--border);
+    background: var(--panel); padding: 8px 0; }
+  .group-title { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted);
+    padding: 12px 16px 4px; }
+  .group-title { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 6px; }
+  .group-title .chevron { display: inline-block; font-size: 10px; transition: transform .15s; }
+  .group-title.expanded .chevron { transform: rotate(90deg); }
+  .group-title .count { margin-left: auto; font-size: 10px; opacity: .7; font-weight: 400; }
+  .group-title.notes { color: var(--notes-color); }
+  .group-title.tasks { color: var(--tasks-color); }
+  .group-title.pres { color: var(--pres-color); }
+  .file-list { display: none; }
+  .file-item { display: block; width: 100%; text-align: left; background: none; border: none; color: var(--text);
+    padding: 8px 16px; font-size: 13px; cursor: pointer; border-left: 3px solid transparent; }
+  .file-item:hover { background: var(--accent-soft); }
+  .file-item.active { background: var(--accent-soft); border-left-color: var(--accent); font-weight: 600; }
+  a.file-item { text-decoration: none; display: block; }
+  .empty-hint { padding: 10px 16px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+  .subgroup-header { padding: 6px 16px; color: var(--muted); font-size: 10.5px; font-weight: 600;
+    letter-spacing: .04em; opacity: .8; cursor: pointer; user-select: none;
+    display: flex; align-items: center; gap: 5px; }
+  .subgroup-header:hover { opacity: 1; }
+  .subgroup-header .chevron { display: inline-block; font-size: 9px; transition: transform .15s; }
+  .subgroup-header.expanded .chevron { transform: rotate(90deg); }
+  .subgroup-items { display: none; }
+  .subgroup-items.expanded { display: block; }
+  main { grid-column: 2; grid-row: 2; overflow-y: auto; padding: 28px 40px; background: var(--bg); position: relative; }
+  #fuente-float-bar { position: sticky; top: 0; z-index: 20; display: flex; justify-content: flex-end; pointer-events: none; height: 0; }
+  .fuente-back-btn { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+    border: 1px solid var(--accent); background: rgba(19, 27, 49, 0.92); color: var(--text);
+    padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 600;
+    backdrop-filter: blur(8px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
+  .fuente-back-btn:hover { background: var(--accent); color: #0b1020; }
+  main .placeholder { color: var(--muted); max-width: 560px; line-height: 1.6; font-size: 16px; }
+  /* Ancho de lectura -- A/B: completo (default, sin clase) vs boxed vs angosto,
+     para no tener que recorrer tanto con los ojos en pantallas anchas. */
+  main.width-boxed #doc { max-width: 760px; margin: 0 auto; }
+  main.width-narrow #doc { max-width: 620px; margin: 0 auto; }
+  .iconbtn { padding: 7px 10px; font-size: 15px; line-height: 1; }
+  #btn-width { font-size: 15px; padding: 6px 9px; }
+  #doc h1, #doc h2, #doc h3 { line-height: 1.3; }
+  #doc h1 { font-size: 29px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  #doc h2 { font-size: 24px; margin-top: 30px; }
+  #doc h3 { font-size: 20px; margin-top: 22px; }
+  #doc p, #doc li { line-height: 1.65; font-size: 19px; margin: 0 0 14px; }
+  #doc ul, #doc ol { margin: 0 0 14px; padding-left: 26px; }
+  #doc li { margin-bottom: 10px; }
+  #doc li:last-child { margin-bottom: 0; }
+  #doc a { color: var(--accent); }
+  #doc code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 17px; }
+  #doc pre { background: var(--code-bg); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font-size: 16.5px; }
+  #doc pre code { background: none; padding: 0; }
+  #doc blockquote { border-left: 3px solid var(--accent); margin: 12px 0; padding: 4px 14px; color: var(--muted); }
+  #doc table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 17.5px; }
+  #doc th, #doc td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
+  #doc th { background: var(--code-bg); }
+  #doc hr { border: none; border-top: 1px solid var(--border); margin: 22px 0; }
+  #doc .reading { background: var(--accent-soft); outline: 2px solid var(--accent); border-radius: 4px;
+    scroll-margin: 80px; }
+  .mermaid-wrap { position: relative; margin: 14px 0; }
+  .mermaid { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px;
+    overflow: auto; resize: vertical;
+    cursor: grab; scrollbar-width: none; -ms-overflow-style: none; }
+  .mermaid::-webkit-scrollbar { width: 0; height: 0; background: transparent; }
+  .mermaid.dragging { cursor: grabbing; user-select: none; }
+  .mermaid svg { min-width: 30vw; height: auto; transition: transform .1s; }
+  /* margin:auto centra cuando el contenido entra en el box, y cuando se
+     desborda (zoom, diagramas muy anchos) colapsa a 0 en vez de recortar el
+     inicio del scroll -- eso es lo que "justify-content:center" en flex SI
+     hacia, por eso el contenido quedaba inalcanzable del lado izquierdo. */
+  .mermaid-inner { margin: 0 auto; width: fit-content; transition: width .1s, height .1s; }
+  .mermaid-toolbar { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; z-index: 2; }
+  .mermaid-toolbar button { border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    opacity: .85; padding: 4px 9px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .mermaid-toolbar button:hover { border-color: var(--accent); opacity: 1; }
+  .mermaid-fallback { font-size: 12px; color: var(--muted); margin-top: -4px; margin-bottom: 6px; }
+  .html-doc-note { background: var(--accent-soft); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px; font-size: 14px; }
+  .html-doc-note a { display: inline-block; margin-top: 10px; }
+  footer { grid-column: 1 / 3; grid-row: 3; border-top: 1px solid var(--border); background: var(--panel);
+    padding: 10px 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+  footer button { border: 1px solid var(--border); background: var(--accent-soft); color: var(--text);
+    padding: 6px 10px; border-radius: 7px; cursor: pointer; font-size: 13px; }
+  footer button:disabled { opacity: .45; cursor: not-allowed; }
+  footer select, footer input[type=range] { vertical-align: middle; }
+  #current-file { color: var(--muted); font-size: 12.5px; margin-left: auto; }
+  #scratch-wrap { grid-column: 1 / 3; grid-row: 4; border-top: 1px solid var(--border); background: var(--panel);
+    padding: 8px 18px 12px; }
+  #scratch-wrap summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
+  #scratch { width: 100%; height: 60px; margin-top: 6px; resize: vertical; background: var(--bg);
+    color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-size: 13px; }
+  @media (max-width: 760px) {
+    #scratch-wrap { padding: 8px 12px 10px; }
+  }
+  /* recordatorio de descansos */
+  #btn-breaks { font-variant-numeric: tabular-nums; }
+  #btn-breaks.off { opacity: .6; }
+  #breaks-panel { position: fixed; top: 54px; right: 14px; z-index: 20; width: 260px; display: none;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+    box-shadow: 0 6px 24px rgba(0,0,0,.18); font-size: 13px; }
+  #breaks-panel.open { display: block; }
+  #breaks-panel label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; }
+  #breaks-panel .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; }
+  #breaks-panel .row button { margin-top: 0; }
+  #breaks-panel input[type=number] { width: 64px; padding: 4px 6px; border: 1px solid var(--border);
+    border-radius: 6px; background: var(--bg); color: var(--text); font-size: 13px; }
+  #breaks-panel .hint { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 8px 0 0; }
+  #breaks-panel button { border: 1px solid var(--border); background: var(--accent-soft); color: var(--text);
+    padding: 5px 10px; border-radius: 7px; cursor: pointer; font-size: 12.5px; margin-top: 8px; }
+  #break-overlay { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center;
+    background: rgba(10,12,16,.88); color: #fff; text-align: center; padding: 24px; }
+  #break-overlay.open { display: flex; }
+  #break-overlay .box { max-width: 460px; }
+  #break-overlay h2 { margin: 0 0 8px; font-size: 26px; }
+  #break-overlay .clock { font-size: 72px; font-weight: 600; font-variant-numeric: tabular-nums; margin: 6px 0 14px; }
+  #break-overlay p { margin: 0 0 20px; line-height: 1.6; font-size: 17px; opacity: .9; }
+  #break-overlay button { border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.1); color: #fff;
+    padding: 9px 16px; border-radius: 8px; cursor: pointer; font-size: 14px; margin: 0 5px; }
+  #break-overlay button:hover { background: rgba(255,255,255,.2); }
+  /* dashboard de dominio (dibujado por dashboard.js) */
+  .sidebarbtn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  main.dash-view #doc { max-width: 1100px; margin: 0 auto; }
+  #doc .dsh { font-size: 14px; line-height: 1.5; }
+  #doc .dsh p, #doc .dsh li { font-size: 14px; line-height: 1.55; margin: 0 0 8px; }
+  #doc .dsh ul { padding-left: 20px; margin: 0 0 8px; }
+  #doc .dsh h2 { font-size: 22px; margin: 0 0 6px; border: none; padding: 0; }
+  #doc .dsh h3 { font-size: 16px; margin: 18px 0 6px; }
+  #doc .dsh h4 { font-size: 12px; margin: 12px 0 4px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  #doc .dsh code { font-size: 12.5px; }
+  .dsh-muted { color: var(--muted); }
+  .dsh-empty { color: var(--muted); padding: 14px 4px; }
+  .dsh-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 12px 0; }
+  .dsh-kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+    display: flex; flex-direction: column; }
+  .dsh-kpi b { font-size: 26px; line-height: 1.1; }
+  .dsh-kpi small { color: var(--muted); font-size: 11.5px; }
+  .dsh-domains { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
+  .dsh-dom { text-align: left; background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 9px 11px; cursor: pointer; color: var(--text); display: flex; flex-direction: column; gap: 4px; font: inherit; }
+  .dsh-dom[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+  .dsh-dtitle { font-weight: 600; font-size: 13.5px; }
+  .dsh-dnum { color: var(--muted); font-size: 12px; }
+  .dsh-stack { display: flex; height: 9px; border-radius: 5px; overflow: hidden; background: var(--code-bg); }
+  .dsh-seg { display: block; height: 100%; }
+  .dsh-seg.st-dominado, .dsh-dot.st-dominado { background: #66bb6a; }
+  .dsh-seg.st-en_progreso, .dsh-dot.st-en_progreso { background: #f9a825; }
+  .dsh-seg.st-no_entiendo, .dsh-dot.st-no_entiendo { background: #e53935; }
+  .dsh-seg.st-sin_ver, .dsh-dot.st-sin_ver { background: #9aa1ac; }
+  .dsh-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; flex: none; }
+  .dsh-leg { margin-right: 8px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  .dsh-legend { display: flex; flex-wrap: wrap; }
+  .dsh-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 10px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  .dsh-tab, .dsh-chipbtn, .dsh-btn { border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    border-radius: 16px; padding: 4px 12px; font-size: 13px; cursor: pointer; font-family: inherit; }
+  .dsh-btn { border-radius: 8px; padding: 4px 10px; font-size: 12.5px; margin: 4px 4px 0 0; }
+  .dsh-btn:disabled { opacity: .5; cursor: wait; }
+  .dsh-tab[aria-selected="true"], .dsh-chipbtn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .dsh-count { background: var(--code-bg); color: var(--text); border-radius: 9px; padding: 0 6px; font-size: 11.5px; margin-left: 2px; }
+  .dsh-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .dsh-card { background: var(--panel); border: 1px solid var(--border); border-left: 5px solid var(--border);
+    border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; }
+  .dsh-card.st-dominado { border-left-color: #66bb6a; }
+  .dsh-card.st-en_progreso { border-left-color: #f9a825; }
+  .dsh-card.st-no_entiendo { border-left-color: #e53935; }
+  .dsh-card.st-sin_ver { border-left-color: #9aa1ac; }
+  .dsh-chead { display: flex; align-items: center; gap: 6px; cursor: pointer; flex-wrap: wrap; }
+  .dsh-ctitle { flex: 1; min-width: 200px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .dsh-chip { background: var(--code-bg); border-radius: 8px; padding: 0 7px; font-size: 11.5px; color: var(--muted); }
+  .dsh-cstatus { font-size: 12px; font-weight: 600; }
+  .dsh-meter { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .dsh-bar { flex: 0 0 140px; height: 8px; background: var(--code-bg); border-radius: 4px; overflow: hidden; }
+  .dsh-bar i { display: block; height: 100%; background: var(--accent); }
+  .dsh-next { font-size: 13px; margin: 4px 0; }
+  .dsh-blocked { font-size: 12.5px; color: var(--muted); margin: 2px 0; }
+  .dsh-self { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .dsh-selfbtn { border: 1px solid var(--border); background: var(--bg); color: var(--text); border-radius: 8px;
+    padding: 4px 10px; font-size: 12.5px; cursor: pointer; font-family: inherit; }
+  .dsh-selfbtn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .dsh-detail { margin-top: 10px; border-top: 1px dashed var(--border); padding-top: 8px; }
+  .dsh-why { color: var(--muted); font-size: 12.5px; margin-bottom: 6px; }
+  #doc .dsh .dsh-facts { list-style: none; padding-left: 0; }
+  .dsh-fact { border: 1px solid var(--border); border-left-width: 4px; border-radius: 8px; padding: 6px 9px; margin-bottom: 6px; }
+  .dsh-fact.ok { border-left-color: #66bb6a; }
+  .dsh-fact.miss { border-left-color: #e53935; }
+  .dsh-mark { font-size: 12px; font-weight: 700; }
+  .dsh-ftaught { font-size: 12px; color: var(--muted); }
+  .dsh-fev { font-size: 12px; color: var(--muted); }
+  .dsh-fconf { color: var(--danger); font-size: 12.5px; }
+  .dsh-diff { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; font-size: 13px; }
+  .dsh-answer textarea, .dsh-backup textarea { width: 100%; margin-top: 4px; background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-size: 13px; font-family: inherit; }
+  .dsh-checkres { margin-top: 6px; font-size: 13px; }
+  .dsh-backup { margin-top: 24px; font-size: 13px; }
+  .dsh-actions { list-style: none; padding-left: 0 !important; }
+  .dsh-actions li { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; margin-bottom: 6px; }
+  .dsh-reads li { margin-bottom: 8px; }
+  #doc .dsh .dsh-checks { list-style: none; padding-left: 0; }
+  @media (max-width: 760px) { .dsh-bar { flex-basis: 90px; } .dsh-kpi b { font-size: 22px; } }
+  #live-note { font-size: 12px; color: var(--muted); }
+  /* decisiones: la seccion (dibujada por decisiones.js) y las cajas de etiquetas dentro de una nota */
+  main.dec-view #doc { max-width: 1100px; margin: 0 auto; }
+  #doc .dec p, #doc .dec li { font-size: 14px; line-height: 1.55; margin: 0 0 8px; }
+  #doc .dec h2 { font-size: 22px; margin: 0 0 6px; border: none; padding: 0; }
+  #doc .dec-sub, #doc .dec-empty, #doc .dec-error { color: var(--muted); }
+  #doc .dec-task { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin: 14px 0; }
+  #doc .dec-task.dec-done { opacity: .75; }
+  #doc .dec-title { font-size: 16px; margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+  #doc .dec-file { color: var(--muted); font-size: 12px; font-weight: 400; }
+  #doc .dec-open, #doc .dec-jump { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer;
+    font: inherit; text-align: left; }
+  #doc .dec-open:hover, #doc .dec-jump:hover { text-decoration: underline; }
+  #doc .dec-progress { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; font-size: 13px; }
+  #doc .dec-bar { flex: 0 0 160px; height: 8px; border-radius: 5px; background: var(--code-bg); overflow: hidden; display: block; }
+  #doc .dec-bar i { display: block; height: 100%; background: #66bb6a; }
+  #doc .dec-tree { list-style: none; padding-left: 18px; margin: 6px 0 0; border-left: 2px solid var(--border); }
+  #doc .dec-task > .dec-tree { padding-left: 0; border-left: none; }
+  #doc .dec-node { margin: 6px 0; font-size: 14px; }
+  #doc .dec-nhead { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+  #doc .dec-mark { font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 10px; white-space: nowrap; }
+  #doc .dec-st-resuelto > .dec-nhead .dec-mark { background: #c8e6c9; color: #1b5e20; }
+  #doc .dec-st-listo > .dec-nhead .dec-mark { background: #fff9c4; color: #7a5a00; }
+  #doc .dec-st-espera > .dec-nhead .dec-mark { background: #eceff1; color: #455a64; }
+  #doc .dec-res { white-space: pre-wrap; margin: 4px 0 0 4px; padding-left: 10px; border-left: 3px solid #66bb6a; font-size: 13px; }
+  #doc .dec-warn, #doc .dec-errtitle { color: #c62828; font-size: 12.5px; }
+  #doc .dec-derived { color: var(--muted); font-size: 12.5px; font-style: italic; }
+  #doc .tema { border: 1px solid var(--border); border-left: 4px solid #f9a825; border-radius: 8px; padding: 8px 12px;
+    margin: 10px 0; background: var(--panel); }
+  #doc .tema .tema { margin: 8px 0 8px 8px; }
+  #doc .tema-name { font-weight: 700; margin: 0 0 4px; }
+  #doc .tema-res { border-left: 4px solid #66bb6a; background: #f1f8f2; border-radius: 6px; padding: 6px 10px; margin: 8px 0 2px; }
+  #doc .tema-res-label { font-weight: 700; font-size: 12px; margin: 0 0 2px; color: #1b5e20; }
+</style>
+</head>
+<body>
+<div id="app" class="sidebar-collapsed">
+  <header>
+    <button class="sidebarbtn" id="btn-toggle-sidebar" aria-expanded="false">☰ Notas</button>
+    <button class="sidebarbtn" id="btn-toggle-footer" aria-expanded="true">✕ Lector</button>
+    <button class="sidebarbtn" id="btn-dashboard" title="Dashboard de dominio: que te falta para dominar las fuentes de verdad">📊 Dominio</button>
+    <button class="sidebarbtn" id="btn-decisiones" title="Decisiones: que le falta decidir a cada task">🧭 Decisiones</button>
+    <h1 id="header-title">Lector <span>· notes &amp; tasks</span></h1>
+    <span id="generated-at"></span>
+    <button class="reloadbtn" id="btn-breaks" aria-expanded="false" title="Recordatorio de descansos">☕ --:--</button>
+  </header>
+
+  <div id="breaks-panel" role="dialog" aria-label="Recordatorio de descansos">
+    <label><span>Activar recordatorio</span><input type="checkbox" id="brk-enabled"></label>
+    <label><span>Trabajo (min)</span><input type="number" id="brk-work" min="1" max="240" step="1"></label>
+    <label><span>Descanso (min)</span><input type="number" id="brk-break" min="1" max="60" step="1"></label>
+    <div class="hint" id="brk-status"></div>
+    <div class="row"><span>Avisos del sistema</span><button type="button" id="brk-notify">Activar</button></div>
+    <button type="button" id="brk-reset">Reiniciar conteo</button>
+    <p class="hint">Cuenta el tiempo mientras esta página esté abierta, aunque estés en otra pestaña o ventana. Al cumplirse, pausa la lectura y abre un descanso con cuenta atrás; si no la estás mirando, avisa con un tono y, si activas los avisos del sistema, con una notificación.</p>
+  </div>
+
+  <div id="break-overlay" role="alertdialog" aria-live="polite" aria-label="Descanso">
+    <div class="box">
+      <h2>☕ Hora de descansar</h2>
+      <div class="clock" id="break-clock">0:00</div>
+      <p>Aparta la vista de la pantalla, estira el cuello y la espalda, toma agua. La lectura quedó en pausa.</p>
+      <button type="button" id="break-snooze">Posponer 5 min</button>
+      <button type="button" id="break-skip">Saltar descanso</button>
+    </div>
+  </div>
+
+  <aside id="sidebar">
+    <div style="padding:6px 12px;">
+      <input type="search" id="search-box" placeholder="🔍 Buscar por nombre o contenido..."
+        style="width:100%; padding:7px 9px; border:1px solid var(--border); border-radius:7px;
+        background:var(--bg); color:var(--text); font-size:13px;">
+    </div>
+    <!-- un titulo y una lista por coleccion; los arma buildGroups con lo que manda /api/config -->
+    <div id="groups"></div>
+  </aside>
+
+  <main>
+    <div id="fuente-float-bar">
+      <button class="fuente-back-btn" id="btn-fuente-back" style="display:none;" title="Volver a la nota anterior">← Regresar</button>
+    </div>
+    <div id="doc">
+      <div class="placeholder">
+        <p><strong>Cómo usar esto:</strong></p>
+        <p>1. Hace click en el título de una sección (Notes, Tasks o Presentaciones) para desplegar su lista, y elige un archivo. Los <code>.md</code> se leen aquí mismo (con diagramas Mermaid renderizados); los <code>.html</code> (incluidas las presentaciones) se abren en pestaña nueva.</p>
+        <p>1.5. "Leer en voz alta" arranca desde el párrafo que tengas a la vista en ese momento, no desde el principio -- baja/sube con el scroll y le das play donde quieras seguir.</p>
+        <p>2. Si acabas de crear o editar una nota/task, hacé F5 — lee notes/tasks/pres en vivo del disco en cada carga, no hace falta ningún paso previo.</p>
+        <p>3. Todo esto corre en tu máquina, servido por <code>python exec.py</code> — sin salir a internet.</p>
+        <p style="margin-top:18px;"><em>Nota honesta: esto lee las notas en voz alta para que las escuches mientras trabajas en otra cosa. No es una conversación de voz en vivo conmigo (Claude) — para eso seguimos por el chat. El cuadro de abajo es solo para que anotes lo que quieras traerme a la próxima conversación.</em></p>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <button id="btn-play" disabled>▶️ Leer en voz alta</button>
+    <button id="btn-pause" disabled>⏸️ Pausar</button>
+    <button id="btn-stop" disabled>⏹️ Detener</button>
+    <span id="voice-label" style="font-size:12.5px;color:var(--muted);"></span>
+    <label style="font-size:12.5px;color:var(--muted);">Velocidad:
+      <input type="range" id="rate" min="0.6" max="1.6" step="0.1" value="1.5">
+    </label>
+    <span id="current-file"></span>
+    <button id="btn-width" class="reloadbtn" style="margin-left:auto;" title="Ancho de lectura">↔</button>
+  </footer>
+
+  <div id="scratch-wrap">
+    <details>
+      <summary>📝 Notas para la próxima conversación con Claude (se guardan en este navegador, no se envían a ningún lado)</summary>
+      <textarea id="scratch" placeholder="Lo que quiero comentarle a Claude después de escuchar esto..."></textarea>
+    </details>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var DATA = { notes: [], tasks: [], pres: [], notes_html: [], tasks_html: [], pres_html: [] };
+  // Las colecciones de la barra lateral salen de /api/config (lector.yaml); si el servidor no la tiene, las de siempre.
+  var DEFAULT_COLLECTIONS = [{ id: "notes", titulo: "Notes", color: null }, { id: "tasks", titulo: "Tasks", color: null },
+                             { id: "pres", titulo: "Presentaciones", color: null }];
+  var CATEGORIES = DEFAULT_COLLECTIONS.map(function (c) { return c.id; });
+  var DECISIONS_CAT = "tasks";   // la coleccion donde Decisiones abre las tasks (null: no hay)
+  var mermaidReady = false;
+  var speechBlocks = [];
+  var speakQueue = [];
+  var queuePos = 0;
+  var activeFileName = "";
+  var activeKey = "";
+  var activeContent = "";   // markdown con el que se dibujo el archivo abierto (para detectar cambios en disco)
+  var activeEntry = null;
+  var activeCategory = "";
+  var fuenteHistory = [];
+  var btnFuenteBack = document.getElementById("btn-fuente-back");
+  function updateFuenteBackBtn() {
+    if (btnFuenteBack) btnFuenteBack.style.display = fuenteHistory.length ? "" : "none";
+  }
+  if (btnFuenteBack) {
+    btnFuenteBack.addEventListener("click", function () {
+      if (!fuenteHistory.length) return;
+      var prev = fuenteHistory.pop();
+      updateFuenteBackBtn();
+      openMarkdown(prev.entry, prev.category, false, true);
+      var mainEl = document.querySelector("main");
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () { mainEl.scrollTop = prev.scroll || 0; });
+      });
+    });
+  }
+  var view = "doc";         // "doc" (una nota), "dash" (dashboard de dominio) o "dec" (decisiones por task)
+  var dashboard = null;
+  var decisiones = null;
+
+  // ---------- estado de UI persistente (panel, secciones abiertas, lector, scroll por archivo) ----------
+  var UI_STATE_KEY = "reader-ui-state";
+  function loadUIState() {
+    try { return JSON.parse(localStorage.getItem(UI_STATE_KEY)) || {}; } catch (e) { return {}; }
+  }
+  function saveUIState(patch) {
+    var s = loadUIState();
+    for (var k in patch) { s[k] = patch[k]; }
+    localStorage.setItem(UI_STATE_KEY, JSON.stringify(s));
+  }
+  function saveScrollPos(key, pos) {
+    var s = loadUIState();
+    s.scroll = s.scroll || {};
+    s.scroll[key] = pos;
+    localStorage.setItem(UI_STATE_KEY, JSON.stringify(s));
+  }
+  var uiState = loadUIState();
+
+  // ---------- ancho de lectura (A/B: completo / boxed / angosto) ----------
+  // Un solo boton chico en el footer (no un grupo en el header, que lo
+  // hacia demasiado ancho) -- cada click pasa al siguiente modo, el modo
+  // actual se ve en el title (tooltip) del boton.
+  (function () {
+    var mainEl = document.querySelector("main");
+    var btn = document.getElementById("btn-width");
+    var MODES = ["full", "boxed", "narrow"];
+    var LABELS = { full: "Completo", boxed: "Boxed", narrow: "Angosto" };
+    function apply(mode) {
+      mainEl.classList.remove("width-boxed", "width-narrow");
+      if (mode === "boxed") mainEl.classList.add("width-boxed");
+      if (mode === "narrow") mainEl.classList.add("width-narrow");
+      btn.title = "Ancho de lectura: " + LABELS[mode] + " (click para cambiar)";
+    }
+    var mode = uiState.readWidth || "boxed";
+    apply(mode);
+    btn.addEventListener("click", function () {
+      mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
+      apply(mode);
+      saveUIState({ readWidth: mode });
+    });
+  })();
+
+  if (window.mermaid) {
+    try {
+      window.mermaid.initialize({ startOnLoad: false, theme: "default",
+        themeVariables: { fontSize: "20px", lineColor: "#8a94a6", edgeLabelBackground: "#1c1f24" } });
+      mermaidReady = true;
+    } catch (e) { mermaidReady = false; }
+  }
+
+  document.getElementById("generated-at").textContent = "Cargando...";
+
+  // ---------- construir listas (acordeon: click en el titulo expande/colapsa) ----------
+  var EXPANDED = uiState.expanded || { notes: false, tasks: false, pres: false };
+
+  // Un titulo y una lista por coleccion, en el orden del yaml. El id ya viene validado por el servidor
+  // ([a-z0-9-]), el titulo se escribe como texto. Sin color propio, el de la clase (notes, tasks, pres).
+  function buildGroups(collections) {
+    var holder = document.getElementById("groups");
+    holder.innerHTML = "";
+    CATEGORIES = collections.map(function (c) { return c.id; });
+    collections.forEach(function (c) {
+      if (!(c.id in EXPANDED)) EXPANDED[c.id] = false;
+      var title = document.createElement("div");
+      title.className = "group-title " + c.id;
+      title.setAttribute("data-cat", c.id);
+      if (c.color) title.style.color = c.color;
+      title.innerHTML = '<span class="chevron">▸</span><span></span><span class="count" id="count-' + c.id + '"></span>';
+      title.children[1].textContent = c.titulo || c.id;
+      var list = document.createElement("div");
+      list.className = "file-list";
+      list.id = "list-" + c.id;
+      holder.appendChild(title);
+      holder.appendChild(list);
+    });
+  }
+
+  var FUENTES_HOST_ROOT = "";
+  function loadConfig() {
+    return fetchJson("/api/config").then(function (cfg) {
+      var ok = cfg && cfg.colecciones && cfg.colecciones.length;
+      buildGroups(ok ? cfg.colecciones : DEFAULT_COLLECTIONS);
+      DECISIONS_CAT = ok ? cfg.decisiones : "tasks";
+      FUENTES_HOST_ROOT = (cfg && cfg.fuentes_host_root) ? cfg.fuentes_host_root : "";
+    }, function () {
+      buildGroups(DEFAULT_COLLECTIONS);   // servidor sin /api/config
+    });
+  }
+
+  function renderGroup(listId, mdFiles, htmlFiles, category) {
+    var listEl = document.getElementById(listId);
+    listEl.innerHTML = "";
+    if (!mdFiles.length && !htmlFiles.length) {
+      listEl.innerHTML = '<div class="empty-hint">Vacío.</div>';
+      return;
+    }
+    // Subgrupos de 10 en 10, como dropdown -- automatico en cada render. Solo
+    // aparece si hay mas de 10 archivos. Estado (abierto/cerrado por rango)
+    // persistido igual que el acordeon de arriba (Notes/Tasks/Presentaciones).
+    // El handler de click usa header.nextElementSibling (no una variable
+    // compartida fuera del forEach) para encontrar su propio contenedor --
+    // con "var itemsContainer" compartido entre iteraciones, todos los
+    // headers terminaban toggleando el ULTIMO bloque creado.
+    var SUBGROUP_SIZE = 10;
+    var subExpanded = (uiState.subgroupExpanded || {})[category] || {};
+    var itemsContainer = null;
+    mdFiles.forEach(function (entry, i) {
+      if (mdFiles.length > SUBGROUP_SIZE && i % SUBGROUP_SIZE === 0) {
+        var from = i + 1, to = Math.min(i + SUBGROUP_SIZE, mdFiles.length);
+        var rangeKey = (from < 10 ? "0" + from : from) + "-" + to;
+        var header = document.createElement("div");
+        header.className = "subgroup-header";
+        header.innerHTML = '<span class="chevron">▸</span><span>' + rangeKey.replace("-", "–") + "</span>";
+        listEl.appendChild(header);
+
+        itemsContainer = document.createElement("div");
+        itemsContainer.className = "subgroup-items";
+        listEl.appendChild(itemsContainer);
+
+        var isOpen = !!subExpanded[rangeKey];
+        header.classList.toggle("expanded", isOpen);
+        itemsContainer.classList.toggle("expanded", isOpen);
+        header.addEventListener("click", function () {
+          var itemsEl = header.nextElementSibling;
+          var open = !itemsEl.classList.contains("expanded");
+          header.classList.toggle("expanded", open);
+          itemsEl.classList.toggle("expanded", open);
+          var patch = { subgroupExpanded: uiState.subgroupExpanded || {} };
+          patch.subgroupExpanded[category] = patch.subgroupExpanded[category] || {};
+          patch.subgroupExpanded[category][rangeKey] = open;
+          uiState.subgroupExpanded = patch.subgroupExpanded;
+          saveUIState(patch);
+        });
+      }
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "file-item";
+      btn.textContent = entry.name;
+      btn.dataset.search = (entry.name + " " + entry.content).toLowerCase();
+      btn.addEventListener("click", function () {
+        setActive(listEl, btn);
+        openMarkdown(entry, category);
+      });
+      (itemsContainer || listEl).appendChild(btn);
+    });
+    htmlFiles.forEach(function (entry) {
+      var a = document.createElement("a");
+      a.className = "file-item";
+      a.href = "../" + category + "/" + entry.name;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = entry.name + "  ↗";
+      a.dataset.search = entry.name.toLowerCase();
+      listEl.appendChild(a);
+    });
+  }
+
+  function setActive(listEl, btn) {
+    Array.prototype.forEach.call(listEl.querySelectorAll(".file-item"), function (b) { b.classList.remove("active"); });
+    btn.classList.add("active");
+  }
+
+  function setExpanded(cat, expanded) {
+    document.querySelector('.group-title[data-cat="' + cat + '"]').classList.toggle("expanded", expanded);
+    document.getElementById("list-" + cat).style.display = expanded ? "block" : "none";
+  }
+
+  function updateCounts() {
+    CATEGORIES.forEach(function (cat) {
+      var count = (DATA[cat] || []).length + (DATA[cat + "_html"] || []).length;
+      document.getElementById("count-" + cat).textContent = count ? "(" + count + ")" : "";
+    });
+  }
+  function wireHeaderListeners() {
+    CATEGORIES.forEach(function (cat) {
+      document.querySelector('.group-title[data-cat="' + cat + '"]').addEventListener("click", function () {
+        EXPANDED[cat] = !EXPANDED[cat];
+        if (!searchBox.value.trim()) setExpanded(cat, EXPANDED[cat]);
+        saveUIState({ expanded: EXPANDED });
+      });
+    });
+  }
+
+  // ---------- buscador (filtra las listas de todas las colecciones; mientras hay texto, quedan abiertas) ----------
+  var searchBox = document.getElementById("search-box");
+  var currentVisibleItems = [];
+  var searchTimer = null;
+
+  function applySearch() {
+    var q = searchBox.value.trim().toLowerCase();
+    var searching = !!q;
+    currentVisibleItems = [];
+    CATEGORIES.forEach(function (cat) {
+      var id = "list-" + cat;
+      setExpanded(cat, searching ? true : EXPANDED[cat]);
+      var listEl = document.getElementById(id);
+      var items = listEl.querySelectorAll(".file-item");
+      var visibleCount = 0;
+      Array.prototype.forEach.call(items, function (el) {
+        var match = !q || (el.dataset.search || "").indexOf(q) !== -1;
+        el.style.display = match ? "" : "none";
+        if (match) { visibleCount++; currentVisibleItems.push(el); }
+      });
+      // Subgrupos (dropdown "01-10", etc.): mientras se busca, cada uno se
+      // abre solo si tiene al menos un archivo que matchea, y se oculta del
+      // todo si no tiene ninguno. Al borrar la busqueda, cada uno vuelve a
+      // su estado guardado (abierto/cerrado) en vez de quedar forzado.
+      var subExpandedNow = (uiState.subgroupExpanded || {})[cat] || {};
+      var children = Array.prototype.slice.call(listEl.children);
+      children.forEach(function (child, idx) {
+        if (!child.classList.contains("subgroup-header")) return;
+        var itemsEl = children[idx + 1]; // siempre el subgroup-items inmediato siguiente
+        var hasVisible = itemsEl ? Array.prototype.some.call(
+          itemsEl.querySelectorAll(".file-item"), function (el) { return el.style.display !== "none"; }
+        ) : false;
+        if (searching) {
+          child.style.display = hasVisible ? "" : "none";
+          if (itemsEl) itemsEl.style.display = hasVisible ? "" : "none";
+          child.classList.toggle("expanded", hasVisible);
+          if (itemsEl) itemsEl.classList.toggle("expanded", hasVisible);
+        } else {
+          child.style.display = "";
+          if (itemsEl) itemsEl.style.display = "";
+          var rangeKey = child.textContent.trim().replace("–", "-");
+          var open = !!subExpandedNow[rangeKey];
+          child.classList.toggle("expanded", open);
+          if (itemsEl) itemsEl.classList.toggle("expanded", open);
+        }
+      });
+      var emptyMsg = listEl.querySelector(".search-empty");
+      if (q && visibleCount === 0 && items.length) {
+        if (!emptyMsg) {
+          emptyMsg = document.createElement("div");
+          emptyMsg.className = "empty-hint search-empty";
+          emptyMsg.textContent = "Sin resultados para \"" + q + "\".";
+          listEl.appendChild(emptyMsg);
+        }
+      } else if (emptyMsg) {
+        emptyMsg.remove();
+      }
+    });
+  }
+
+  searchBox.addEventListener("input", function () {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(applySearch, 120);
+  });
+  searchBox.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && searchBox.value.trim() && currentVisibleItems.length) {
+      currentVisibleItems[0].click();
+    }
+  });
+
+  // keepScroll: re-render en vivo del archivo abierto (cambio en disco) -- se
+  // queda donde estaba el usuario en vez de volver a la posicion guardada.
+  function openMarkdown(entry, category, keepScroll, fromFuenteNav) {
+    leaveDashboard();
+    leaveDecisiones();
+    if (!fromFuenteNav && category !== "fuente") {
+      fuenteHistory = [];
+    }
+    updateFuenteBackBtn();
+    var prevScroll = document.querySelector("main").scrollTop;
+    stopSpeech();
+    activeEntry = entry;
+    activeCategory = category;
+    activeFileName = entry.name;
+    activeKey = category + "/" + entry.name;
+    activeContent = entry.content;
+    if (category !== "fuente") {
+      saveUIState({ lastFile: { category: category, name: entry.name } });
+    }
+    var hdrTitle = document.getElementById("header-title");
+    if (hdrTitle) {
+      hdrTitle.innerHTML = '<span>' + escapeHtml(category) + ' · </span>' + escapeHtml(entry.name);
+    }
+    document.getElementById("current-file").textContent = "(" + category + ") " + entry.name;
+    document.getElementById("doc").innerHTML = mdToHtml(entry.content);
+    Array.prototype.forEach.call(document.querySelectorAll('#doc a[href^="/fuente/"]'), function (a) {
+      var href = a.getAttribute("href") || "";
+      if (/\.md(?:[?#].*)?$/i.test(href)) {
+        a.addEventListener("click", function (ev) {
+          ev.preventDefault();
+          var base = href.split("#")[0].split("?")[0];
+          if (activeEntry) {
+            fuenteHistory.push({ entry: activeEntry, category: activeCategory, scroll: document.querySelector("main").scrollTop });
+          }
+          fetch(base + "?raw=1")
+            .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+            .then(function (txt) {
+              var name = decodeURIComponent(base.split("/").pop() || base);
+              openMarkdown({ name: name, content: txt }, "fuente", false, true);
+            })
+            .catch(function () {
+              fuenteHistory.pop();
+              updateFuenteBackBtn();
+            });
+        });
+      } else if (/\.(?:py|js|ts|tsx|jsx|mjs|cjs|json|ya?ml|toml|sql|sh|ps1|css|scss|txt|ini|cfg)(?:[?#].*)?$/i.test(href)) {
+        if (FUENTES_HOST_ROOT) {
+          var rel = decodeURIComponent(href.replace(/^\/fuente\//, "").split("#")[0].split("?")[0]);
+          a.setAttribute("href", "vscode://file/" + FUENTES_HOST_ROOT + "/" + rel);
+        } else {
+          a.setAttribute("target", "_blank");
+          a.setAttribute("rel", "noopener");
+        }
+      } else {
+        a.setAttribute("target", "_blank");
+        a.setAttribute("rel", "noopener");
+      }
+    });
+    if (mermaidReady) {
+      try {
+        window.mermaid.run({ querySelector: "#doc .mermaid" }).then(wireMermaidZoom);
+      } catch (e) { /* deja el fallback visible */ }
+    }
+    speechBlocks = buildSpeechBlocks();
+    setSpeechEnabled(speechBlocks.length > 0);
+
+    // restaura por donde habias quedado leyendo esta nota (despues de que los
+    // diagramas mermaid terminen de acomodar el layout -- por eso el doble rAF)
+    var savedScroll = keepScroll ? prevScroll : (((loadUIState().scroll || {})[activeKey]) || 0);
+    var mainEl = document.querySelector("main");
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { mainEl.scrollTop = savedScroll; });
+    });
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  // ---------- markdown -> HTML (renderer minimalista, sin dependencias) ----------
+  function mdToHtml(src) {
+    var codeBlocks = [];
+    var text = src.replace(/\r\n?/g, "\n").replace(/```(\w*)\n([\s\S]*?)```/g, function (_, lang, body) {
+      var idx = codeBlocks.length;
+      codeBlocks.push({ lang: lang, body: body, mermaid: /mermaid/i.test(lang) });
+      return "\nCODEBLOCKMARK" + idx + "\n";
+    });
+
+    // etiquetas de decisiones (<tema> ... </tema>, ver decisiones.js): cada una sola en su linea pasa a
+    // una marca antes de escapar, y mas abajo se dibuja como caja
+    var marked = window.ReaderDecisiones ? ReaderDecisiones.markTags(text) : { text: text, tags: [] };
+    text = marked.text;
+    var tagMarks = marked.tags;
+    var boxStack = [];
+    function isTagMark(l) { return !!window.ReaderDecisiones && ReaderDecisiones.isMark(l); }
+
+    text = escapeHtml(text);
+
+    var lines = text.split("\n");
+    var html = [];
+    var i = 0;
+    var inList = null;
+
+    function closeList() {
+      if (inList) { html.push("</" + inList + ">"); inList = null; }
+    }
+
+    function inline(s) {
+      s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+      s = s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      s = s.replace(/(^|[^*])\*(?!\*)(.+?)\*(?!\*)/g, "$1<em>$2</em>");
+      s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+      return s;
+    }
+
+    function isCodeMark(l) { return /^CODEBLOCKMARK\d+$/.test(l.trim()); }
+
+    while (i < lines.length) {
+      var line = lines[i];
+
+      if (isCodeMark(line)) {
+        closeList();
+        var idx2 = parseInt(line.trim().replace(/^CODEBLOCKMARK/, ""), 10);
+        var cb = codeBlocks[idx2];
+        var rawBody = cb.body.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+        if (cb.mermaid && mermaidReady) {
+          html.push('<div class="mermaid-wrap"><div class="mermaid-toolbar">' +
+            '<button type="button" class="mz-out" title="Achicar">−</button>' +
+            '<button type="button" class="mz-reset" title="Tamaño original">100%</button>' +
+            '<button type="button" class="mz-in" title="Agrandar">+</button></div>' +
+            '<div class="mermaid">' + escapeHtml(rawBody).trim() + "</div></div>");
+        } else if (cb.mermaid) {
+          html.push('<div class="mermaid-fallback">📊 Diagrama Mermaid (no se pudo cargar el motor de render -- se muestra el código fuente)</div>');
+          html.push("<pre><code>" + escapeHtml(rawBody).trim() + "</code></pre>");
+        } else {
+          html.push("<pre><code>" + escapeHtml(rawBody).trim() + "</code></pre>");
+        }
+        i++; continue;
+      }
+
+      if (isTagMark(line)) {
+        closeList();
+        var tag = tagMarks[ReaderDecisiones.markIndex(line)];
+        var box = ReaderDecisiones.blockHtml(tag, boxStack);
+        // un cierre que no corresponde a ninguna caja abierta se deja como texto, no se esconde
+        html.push(box !== null ? box : "<p>" + escapeHtml((tag.kind === "close" ? "</" : "<") + tag.name + ">") + "</p>");
+        i++; continue;
+      }
+
+      if (/^\s*$/.test(line)) { closeList(); i++; continue; }
+
+      var h = line.match(/^(#{1,6})\s+(.*)$/);
+      if (h) { closeList(); html.push("<h" + h[1].length + ">" + inline(h[2]) + "</h" + h[1].length + ">"); i++; continue; }
+
+      if (/^\s*(-{3,}|_{3,}|\*{3,})\s*$/.test(line)) { closeList(); html.push("<hr>"); i++; continue; }
+
+      if (/^\s*>\s?/.test(line)) {
+        closeList();
+        var quoteLines = [];
+        while (i < lines.length && /^\s*>\s?/.test(lines[i])) { quoteLines.push(lines[i].replace(/^\s*>\s?/, "")); i++; }
+        html.push("<blockquote>" + inline(quoteLines.join(" ")) + "</blockquote>");
+        continue;
+      }
+
+      if (/^\s*\|.*\|\s*$/.test(line) && lines[i + 1] && /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[i + 1])) {
+        closeList();
+        var headerCells = line.trim().replace(/^\||\|$/g, "").split("|").map(function (c) { return c.trim(); });
+        i += 2;
+        var rows = [];
+        while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) {
+          rows.push(lines[i].trim().replace(/^\||\|$/g, "").split("|").map(function (c) { return c.trim(); }));
+          i++;
+        }
+        var t = "<table><thead><tr>" + headerCells.map(function (c) { return "<th>" + inline(c) + "</th>"; }).join("") + "</tr></thead><tbody>";
+        rows.forEach(function (r) { t += "<tr>" + r.map(function (c) { return "<td>" + inline(c) + "</td>"; }).join("") + "</tr>"; });
+        t += "</tbody></table>";
+        html.push(t);
+        continue;
+      }
+
+      var ol = line.match(/^\s*\d+\.\s+(.*)$/);
+      var ul = line.match(/^\s*[-*]\s+(.*)$/);
+      if (ol || ul) {
+        var tag = ol ? "ol" : "ul";
+        if (inList !== tag) { closeList(); html.push("<" + tag + ">"); inList = tag; }
+        var itemLines = [ol ? ol[1] : ul[1]];
+        i++;
+        // Un punto puede seguir en las lineas de abajo (texto envuelto a mano
+        // o por el editor) -- se suman a este mismo <li> en vez de cortar la
+        // lista, mientras no empiece otro punto, un encabezado, una tabla,
+        // una cita o un bloque de codigo.
+        while (i < lines.length && !/^\s*$/.test(lines[i]) &&
+               !/^\s*[-*]\s+/.test(lines[i]) && !/^\s*\d+\.\s+/.test(lines[i]) &&
+               !/^(#{1,6})\s+/.test(lines[i]) && !isCodeMark(lines[i]) && !isTagMark(lines[i]) &&
+               !/^\s*>\s?/.test(lines[i]) && !/^\s*\|.*\|\s*$/.test(lines[i])) {
+          itemLines.push(lines[i].trim());
+          i++;
+        }
+        var itemContent = itemLines.join(" ");
+        if (ul) {
+          itemContent = itemContent.replace(/^\[( |x|X)\]\s*/, function (_, mark) {
+            return mark.toLowerCase() === "x" ? "☑ " : "☐ ";
+          });
+        }
+        html.push("<li>" + inline(itemContent) + "</li>");
+        continue;
+      }
+
+      closeList();
+      var para = [line];
+      i++;
+      while (i < lines.length && !/^\s*$/.test(lines[i]) && !/^(#{1,6})\s+/.test(lines[i]) &&
+             !/^\s*[-*]\s+/.test(lines[i]) && !/^\s*\d+\.\s+/.test(lines[i]) && !isCodeMark(lines[i]) &&
+             !isTagMark(lines[i])) {
+        para.push(lines[i]); i++;
+      }
+      html.push("<p>" + inline(para.join(" ")) + "</p>");
+    }
+    closeList();
+    if (boxStack.length) html.push(ReaderDecisiones.closeAll(boxStack));
+    return html.join("\n");
+  }
+
+  // ---------- texto para voz, tomado del HTML ya renderizado (no del markdown crudo) ----------
+  function stripEmoji(s) {
+    return s.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2190}-\u{21FF}]/gu, "").replace(/\s+/g, " ").trim();
+  }
+
+  // Un "bloque" por elemento leíble, en el orden en que aparecen en la página --
+  // así se puede ubicar cuál está a la vista y arrancar la lectura desde ahí.
+  function buildSpeechBlocks() {
+    var nodes = document.querySelectorAll("#doc h1, #doc h2, #doc h3, #doc h4, #doc h5, #doc h6, #doc p, #doc li, #doc blockquote, #doc tr");
+    var blocks = [];
+    Array.prototype.forEach.call(nodes, function (el) {
+      var text;
+      if (el.tagName === "TR") {
+        var cells = el.querySelectorAll("th, td");
+        text = Array.prototype.map.call(cells, function (c) { return c.textContent.trim(); }).filter(Boolean).join(", ");
+      } else {
+        text = el.textContent;
+      }
+      text = stripEmoji(text || "");
+      if (text) blocks.push({ el: el, text: text });
+    });
+    return blocks;
+  }
+
+  // El primer bloque cuyo borde inferior todavía no salió por arriba del área visible
+  // de "main" es "donde está viendo" el usuario en este momento.
+  function findVisibleBlockIndex() {
+    var container = document.querySelector("main");
+    // Si no se movio el scroll todavia, estamos arriba de todo -- no hay nada
+    // que "ya paso" por arriba. Sin esto, un getBoundingClientRect calculado
+    // antes de que el layout (sobre todo los diagramas mermaid) termine de
+    // acomodarse podia devolver todos los bloques como "ya invisibles" y el
+    // fallback de abajo mandaba la lectura al ultimo bloque del documento.
+    if (container.scrollTop <= 1) return 0;
+    var top = container.getBoundingClientRect().top;
+    for (var i = 0; i < speechBlocks.length; i++) {
+      var r = speechBlocks[i].el.getBoundingClientRect();
+      if (r.bottom > top + 1) return i;
+    }
+    return Math.max(0, speechBlocks.length - 1);
+  }
+
+  function clearHighlight() {
+    var prev = document.querySelector("#doc .reading");
+    if (prev) prev.classList.remove("reading");
+  }
+
+  function highlightBlock(el) {
+    clearHighlight();
+    if (!el) return;
+    el.classList.add("reading");
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  // ---------- Web Speech API ----------
+  var synth = window.speechSynthesis;
+  var voiceLabel = document.getElementById("voice-label");
+  var rateInput = document.getElementById("rate");
+  var btnPlay = document.getElementById("btn-play");
+  var btnPause = document.getElementById("btn-pause");
+  var btnStop = document.getElementById("btn-stop");
+  var resolvedVoice = null;
+
+  function setSpeechEnabled(on) {
+    btnPlay.disabled = !on || !synth;
+  }
+
+  // Prioriza es-AR / es-UY, y dentro de esas, nombres con pistas de voz femenina.
+  // No hay forma de consultar el género real desde la API -- solo el lang y el
+  // nombre que exponga el motor de voces de este equipo/navegador.
+  function scoreVoice(v) {
+    var lang = (v.lang || "").toLowerCase();
+    var name = (v.name || "").toLowerCase();
+    var score = 0;
+    if (lang === "es-ar") score += 100;
+    else if (lang === "es-uy") score += 90;
+    else if (lang.indexOf("es") === 0) score += 10;
+    if (/female|mujer|femenin/.test(name)) score += 5;
+    if (/male|hombre|masculin/.test(name) && !/female/.test(name)) score -= 5;
+    return score;
+  }
+
+  function pickBestVoice() {
+    if (!synth) return;
+    var voices = synth.getVoices();
+    if (!voices.length) return;
+    resolvedVoice = voices.slice().sort(function (a, b) { return scoreVoice(b) - scoreVoice(a); })[0];
+    var tag = /^es-(ar|uy)$/i.test(resolvedVoice.lang) ? "" : " (no encontré es-AR/es-UY instalada -- esta es la mejor alternativa)";
+    voiceLabel.textContent = "🔊 " + resolvedVoice.name + " (" + resolvedVoice.lang + ")" + tag;
+  }
+  if (synth) {
+    pickBestVoice();
+    synth.addEventListener("voiceschanged", pickBestVoice);
+  } else {
+    btnPlay.textContent = "🔇 Sin soporte de voz en este navegador";
+  }
+
+  function speak() {
+    if (!synth || !speechBlocks.length) return;
+    synth.cancel();
+    var startIdx = findVisibleBlockIndex();
+    speakQueue = speechBlocks.slice(startIdx);
+    // si arranca desde el principio del documento, anuncia qué archivo es
+    if (startIdx === 0) {
+      speakQueue = [{ el: null, text: activeFileName.replace(/\.md$/i, "") }].concat(speakQueue);
+    }
+    queuePos = 0;
+    btnPause.disabled = false; btnStop.disabled = false;
+    speakNext();
+  }
+
+  function speakNext() {
+    if (queuePos >= speakQueue.length) {
+      clearHighlight();
+      btnPause.disabled = true; btnStop.disabled = true;
+      return;
+    }
+    var block = speakQueue[queuePos];
+    highlightBlock(block.el);
+    var utter = new SpeechSynthesisUtterance(block.text);
+    if (resolvedVoice) utter.voice = resolvedVoice;
+    utter.rate = parseFloat(rateInput.value);
+    utter.onend = function () { queuePos++; speakNext(); };
+    utter.onerror = function () { queuePos++; speakNext(); };
+    synth.speak(utter);
+  }
+
+  function togglePause() {
+    if (!synth) return;
+    if (synth.paused) { synth.resume(); btnPause.textContent = "⏸️ Pausar"; }
+    else { synth.pause(); btnPause.textContent = "▶️ Reanudar"; }
+  }
+  function stopSpeech() {
+    queuePos = speakQueue.length;
+    if (synth) synth.cancel();
+    clearHighlight();
+    btnPause.disabled = true; btnStop.disabled = true; btnPause.textContent = "⏸️ Pausar";
+  }
+
+  btnPlay.addEventListener("click", speak);
+  btnPause.addEventListener("click", togglePause);
+  btnStop.addEventListener("click", stopSpeech);
+
+  // ---------- toggle del panel lateral (recuerda el estado entre recargas) ----------
+  var appEl = document.getElementById("app");
+  var btnToggleSidebar = document.getElementById("btn-toggle-sidebar");
+  function applySidebarState(open) {
+    appEl.classList.toggle("sidebar-collapsed", !open);
+    btnToggleSidebar.setAttribute("aria-expanded", open ? "true" : "false");
+    btnToggleSidebar.textContent = open ? "✕ Cerrar" : "☰ Notas";
+  }
+  applySidebarState(!!uiState.sidebarOpen);
+  btnToggleSidebar.addEventListener("click", function () {
+    var willOpen = appEl.classList.contains("sidebar-collapsed");
+    applySidebarState(willOpen);
+    saveUIState({ sidebarOpen: willOpen });
+  });
+
+  // ---------- toggle del lector (controles de voz abajo; recuerda el estado, arranca abierto) ----------
+  var btnToggleFooter = document.getElementById("btn-toggle-footer");
+  function applyFooterState(open) {
+    appEl.classList.toggle("footer-collapsed", !open);
+    btnToggleFooter.setAttribute("aria-expanded", open ? "true" : "false");
+    btnToggleFooter.textContent = open ? "✕ Lector" : "🔊 Lector";
+  }
+  applyFooterState(uiState.footerOpen === undefined ? true : !!uiState.footerOpen);
+  btnToggleFooter.addEventListener("click", function () {
+    var willOpen = appEl.classList.contains("footer-collapsed");
+    applyFooterState(willOpen);
+    saveUIState({ footerOpen: willOpen });
+  });
+
+  // ---------- guarda por donde vas leyendo, por archivo (debounced) ----------
+  var scrollSaveTimer = null;
+  document.querySelector("main").addEventListener("scroll", function () {
+    if (!activeKey) return;
+    clearTimeout(scrollSaveTimer);
+    var mainEl = this;
+    scrollSaveTimer = setTimeout(function () { saveScrollPos(activeKey, mainEl.scrollTop); }, 300);
+  });
+
+  // ---------- zoom de diagramas mermaid, en el lugar (cada uno con su propia barra) ----------
+  function wireMermaidZoom() {
+    var wraps = document.querySelectorAll("#doc .mermaid-wrap");
+    Array.prototype.forEach.call(wraps, function (wrap) {
+      var box = wrap.querySelector(".mermaid");
+      var svg = box && box.querySelector("svg");
+      if (!svg) return;
+
+      // Envolver el svg en un spacer con tamano real: "transform: scale"
+      // siempre agranda visualmente el contenido (no depende de que el svg
+      // tenga viewBox), pero por si solo no cambia el tamano de layout de la
+      // caja -- por eso el spacer de abajo lleva el ancho/alto explicito, y
+      // el box (".mermaid") hace scroll sobre ESE tamano real.
+      var baseRect = svg.getBoundingClientRect();
+      var baseWidth = baseRect.width;
+      var baseHeight = baseRect.height;
+      var inner = document.createElement("div");
+      inner.className = "mermaid-inner";
+      svg.parentNode.insertBefore(inner, svg);
+      inner.appendChild(svg);
+      svg.style.transformOrigin = "top left";
+
+      var scale = 1;
+      function apply() {
+        inner.style.width = (baseWidth * scale) + "px";
+        inner.style.height = (baseHeight * scale) + "px";
+        svg.style.transform = "scale(" + scale + ")";
+        wrap.querySelector(".mz-reset").textContent = Math.round(scale * 100) + "%";
+      }
+      apply();
+      wrap.querySelector(".mz-in").addEventListener("click", function () { scale = Math.min(5, scale + 0.25); apply(); });
+      wrap.querySelector(".mz-out").addEventListener("click", function () { scale = Math.max(0.5, scale - 0.25); apply(); });
+      wrap.querySelector(".mz-reset").addEventListener("click", function () { scale = 1; apply(); });
+
+      // arrastrar para pasear el diagrama (clickear y mover, sin usar las
+      // barras de scroll) -- util cuando el zoom deja partes fuera de vista.
+      var dragging = false, startX = 0, startY = 0, startLeft = 0, startTop = 0;
+      box.addEventListener("mousedown", function (e) {
+        // esquina inferior derecha: dejarla libre para el resizer nativo del
+        // navegador (resize: vertical), si no, nuestro preventDefault se lo
+        // come y el tirador deja de responder.
+        var rect = box.getBoundingClientRect();
+        if (rect.right - e.clientX < 18 && rect.bottom - e.clientY < 18) return;
+        dragging = true;
+        startX = e.clientX; startY = e.clientY;
+        startLeft = box.scrollLeft; startTop = box.scrollTop;
+        box.classList.add("dragging");
+        e.preventDefault();
+      });
+      window.addEventListener("mousemove", function (e) {
+        if (!dragging) return;
+        box.scrollLeft = startLeft - (e.clientX - startX);
+        box.scrollTop = startTop - (e.clientY - startY);
+      });
+      window.addEventListener("mouseup", function () {
+        if (dragging) { dragging = false; box.classList.remove("dragging"); }
+      });
+    });
+  }
+
+  // ---------- scratchpad persistente ----------
+  var scratch = document.getElementById("scratch");
+  scratch.value = localStorage.getItem("reader-notes-scratch") || "";
+  scratch.addEventListener("input", function () {
+    localStorage.setItem("reader-notes-scratch", scratch.value);
+  });
+
+  // ---------- carga de datos: siempre en vivo contra el server Flask ----------
+  var listenersWired = false;
+
+  function renderAll() {
+    CATEGORIES.forEach(function (cat) {
+      renderGroup("list-" + cat, DATA[cat] || [], DATA[cat + "_html"] || [], cat);
+      setExpanded(cat, !!EXPANDED[cat]);
+    });
+  }
+
+  // reabre, en cada carga/F5, el ultimo archivo que se vio (guardado en
+  // localStorage por openMarkdown) -- solo la primera vez que hay datos,
+  // no en cada click de "Recargar" (ahi activeKey ya esta seteado y no hay
+  // que pisar lo que el usuario tiene abierto).
+  function reopenLastFile() {
+    if (activeKey) return;
+    var last = (loadUIState().lastFile) || null;
+    if (!last || CATEGORIES.indexOf(last.category) === -1) return;
+    var entry = (DATA[last.category] || []).filter(function (e) { return e.name === last.name; })[0];
+    if (!entry) return;
+    EXPANDED[last.category] = true;
+    saveUIState({ expanded: EXPANDED });
+    setExpanded(last.category, true);
+    var listEl = document.getElementById("list-" + last.category);
+    var btn = Array.prototype.filter.call(
+      listEl.querySelectorAll(".file-item"), function (b) { return b.textContent === last.name; }
+    )[0];
+    if (btn) setActive(listEl, btn);
+    openMarkdown(entry, last.category);
+  }
+
+  // ---------- carga y actualizacion en vivo ----------
+  // /api/version devuelve una huella barata de los archivos; cada pocos
+  // segundos se compara y, si cambio, se vuelve a pedir /api/data y se
+  // redibujan las listas y el archivo abierto (sin F5, sin perder el scroll).
+  var knownVersion = null;
+  var docStale = false;       // el archivo abierto cambio en disco pero esta sonando: se aplica al terminar
+  var versionFetching = false;
+  var POLL_MS = 3000;
+
+  function isSpeaking() { return !!synth && synth.speaking && queuePos < speakQueue.length; }
+
+  function markActiveInList() {
+    if (!activeKey) return;
+    var cat = activeKey.split("/")[0];
+    var listEl = document.getElementById("list-" + cat);
+    if (!listEl) return;
+    var btn = Array.prototype.filter.call(
+      listEl.querySelectorAll(".file-item"), function (b) { return b.textContent === activeFileName; }
+    )[0];
+    if (btn) setActive(listEl, btn);
+  }
+
+  // Si el archivo abierto cambio en disco, lo redibuja donde estabas. Mientras
+  // suena la voz no toca el DOM (los bloques de lectura apuntan a el): queda
+  // pendiente y se aplica en cuanto se detiene o termina.
+  function syncOpenDoc() {
+    if (!activeKey) return;
+    var cat = activeKey.split("/")[0];
+    var entry = (DATA[cat] || []).filter(function (e) { return e.name === activeFileName; })[0];
+    if (!entry || entry.content === activeContent) { docStale = false; return; }
+    if (isSpeaking()) { docStale = true; return; }
+    docStale = false;
+    openMarkdown(entry, cat, true);
+  }
+
+  function applyData(data, live) {
+    DATA = data;
+    document.getElementById("generated-at").textContent = DATA.generated_at
+      ? (live ? "Actualizado: " : "Generado: ") + DATA.generated_at
+      : "";
+    updateCounts();
+    if (!listenersWired) { wireHeaderListeners(); listenersWired = true; }
+    renderAll();
+    markActiveInList();
+    if (searchBox.value.trim()) applySearch();
+    if (live) {
+      syncOpenDoc();
+      if (view === "dash" && dashboard) dashboard.refresh();
+      if (view === "dec" && decisiones) decisiones.refresh();
+    } else if (uiState.lastView === "dash") {
+      openDashboard();
+    } else if (uiState.lastView === "dec") {
+      openDecisiones();
+    } else {
+      reopenLastFile();
+    }
+  }
+
+  function fetchJson(url) {
+    return fetch(url, { cache: "no-store" }).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    });
+  }
+
+  function loadAndRender() {
+    document.getElementById("generated-at").textContent = "Cargando...";
+    // la version se pide ANTES que los datos: si algo cambia entre las dos
+    // llamadas, el primer sondeo lo ve distinto y recarga.
+    return fetchJson("/api/version").then(function (v) { return v.version; }, function () { return null; })
+      .then(function (version) {
+        return fetchJson("/api/data").then(function (data) {
+          knownVersion = version;
+          applyData(data, false);
+        });
+      })
+      .catch(function (err) {
+        document.getElementById("generated-at").textContent = "Error cargando datos: " + err.message;
+      });
+  }
+
+  function pollVersion() {
+    if (docStale && !isSpeaking()) syncOpenDoc();
+    if (document.hidden || versionFetching || knownVersion === null) return;
+    versionFetching = true;
+    fetchJson("/api/version")
+      .then(function (v) {
+        if (v.version === knownVersion) return;
+        return fetchJson("/api/data").then(function (data) {
+          knownVersion = v.version;
+          applyData(data, true);
+        });
+      })
+      .catch(function () { /* servidor caido o reiniciando: se reintenta en el proximo sondeo */ })
+      .then(function () { versionFetching = false; });
+  }
+  setInterval(pollVersion, POLL_MS);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) pollVersion(); });
+
+  // ---------- recordatorio de descansos (logica en breaks.js) ----------
+  (function () {
+    var btnBreaks = document.getElementById("btn-breaks");
+    if (!window.ReaderBreaks) { btnBreaks.style.display = "none"; return; }
+    var VB = window.ReaderBreaks;
+    var MIN = 60000, SNOOZE_MIN = 5;
+    var STATE_KEY = "reader-breaks-state";   // aparte de la UI: se escribe cada segundo
+    var baseTitle = document.title;
+
+    var panel = document.getElementById("breaks-panel");
+    var overlay = document.getElementById("break-overlay");
+    var inEnabled = document.getElementById("brk-enabled");
+    var inWork = document.getElementById("brk-work");
+    var inBreak = document.getElementById("brk-break");
+    var statusEl = document.getElementById("brk-status");
+    var clockEl = document.getElementById("break-clock");
+    var notifyBtn = document.getElementById("brk-notify");
+    document.getElementById("break-snooze").textContent = "Posponer " + SNOOZE_MIN + " min";
+
+    var cfg = VB.sanitizeConfig(uiState.breaks);
+    var timer = VB.createBreakTimer({
+      enabled: cfg.enabled, workMs: cfg.workMin * MIN, breakMs: cfg.breakMin * MIN, snoozeMs: SNOOZE_MIN * MIN
+    });
+    try { timer.restore(JSON.parse(localStorage.getItem(STATE_KEY)), Date.now()); } catch (e) { /* estado ilegible: arranca de cero */ }
+
+    function showCfg() {
+      inEnabled.checked = cfg.enabled; inWork.value = cfg.workMin; inBreak.value = cfg.breakMin;
+    }
+    showCfg();
+
+    // ---- avisos con la pagina fuera de vista (que avisar lo decide VB.alertPlan; aqui solo se ejecuta) ----
+    var notifySupported = typeof window.Notification === "function";
+    var audioCtx = null;
+
+    // El navegador solo deja sonar si ya se toco la pagina: el audio se prepara en el primer clic o tecla.
+    function unlockAudio() {
+      try {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+      } catch (e) { audioCtx = null; }
+    }
+    document.addEventListener("pointerdown", unlockAudio);
+    document.addEventListener("keydown", unlockAudio);
+
+    function chime() {
+      var t0 = audioCtx.currentTime;
+      [0, 0.3, 0.6].forEach(function (offset) {
+        var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.frequency.value = 880;
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        gain.gain.setValueAtTime(0.0001, t0 + offset);
+        gain.gain.exponentialRampToValueAtTime(0.2, t0 + offset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + offset + 0.22);
+        osc.start(t0 + offset); osc.stop(t0 + offset + 0.25);
+      });
+    }
+
+    function runAlert(plan) {
+      if (plan.notify) {
+        try {
+          var note = new Notification(plan.notify.title, { body: plan.notify.body, tag: "reader-break" });
+          note.onclick = function () { window.focus(); note.close(); };
+        } catch (e) { /* este navegador no deja crear la notificacion: queda el tono */ }
+      }
+      if (plan.chime) {
+        try { chime(); } catch (e) { /* sin audio: queda la notificacion */ }
+      }
+    }
+
+    function showNotifyState() {
+      if (!notifySupported) { notifyBtn.textContent = "No disponible"; notifyBtn.disabled = true; return; }
+      var p = Notification.permission;
+      notifyBtn.textContent = p === "granted" ? "Activados" : p === "denied" ? "Bloqueados" : "Activar";
+      notifyBtn.disabled = p !== "default";
+    }
+    showNotifyState();
+    notifyBtn.addEventListener("click", function () {
+      if (!notifySupported) return;
+      var asked = Notification.requestPermission(showNotifyState);   // los navegadores viejos usan el callback
+      if (asked && typeof asked.then === "function") asked.then(showNotifyState);
+    });
+
+    // Una pagina que sostiene un candado no se congela en segundo plano: asi el conteo sigue con la pestana oculta.
+    try {
+      if (navigator.locks && navigator.locks.request) {
+        var held = navigator.locks.request("reader-breaks-" + Math.random().toString(36).slice(2), function () {
+          return new Promise(function () { /* no se suelta mientras la pagina viva */ });
+        });
+        if (held && held.catch) held.catch(function () { /* sin candado: cuenta igual */ });
+      }
+    } catch (e) { /* sin candados: cuenta igual, aunque el navegador podria congelar la pestana */ }
+
+    function saveTimer() {
+      try { localStorage.setItem(STATE_KEY, JSON.stringify(timer.serialize())); } catch (e) { /* sin storage: no persiste */ }
+    }
+
+    function pauseSpeechForBreak() {
+      if (synth && synth.speaking && !synth.paused) {
+        synth.pause();
+        btnPause.textContent = "▶️ Reanudar";
+      }
+    }
+
+    function render(now) {
+      var v = timer.getView(now);
+      var inBreakPhase = v.phase === "break";
+      overlay.classList.toggle("open", inBreakPhase);
+      btnBreaks.classList.toggle("off", v.phase === "off");
+      if (v.phase === "off") {
+        btnBreaks.textContent = "☕ off";
+        statusEl.textContent = "Recordatorio apagado.";
+        document.title = baseTitle;
+      } else if (inBreakPhase) {
+        btnBreaks.textContent = "☕ " + VB.formatClock(v.breakLeftMs);
+        clockEl.textContent = VB.formatClock(v.breakLeftMs);
+        statusEl.textContent = "En descanso.";
+        document.title = "☕ " + VB.formatClock(v.breakLeftMs) + " · Descanso";
+      } else {
+        btnBreaks.textContent = "☕ " + VB.formatClock(v.untilBreakMs);
+        statusEl.textContent = "Próximo descanso en " + VB.formatClock(v.untilBreakMs) + ".";
+        document.title = baseTitle;
+      }
+    }
+
+    // El tiempo cuenta siempre (se mire o no la pagina); el conductor mide, avisa si no se mira, guarda y dibuja.
+    var driver = VB.createDriver({
+      timer: timer,
+      now: function () { return Date.now(); },
+      isAway: function () { return document.hidden || !document.hasFocus(); },
+      permission: function () { return notifySupported ? Notification.permission : "unsupported"; },
+      audioReady: function () { return !!audioCtx && audioCtx.state === "running"; },
+      alert: runAlert,
+      pauseSpeech: pauseSpeechForBreak,
+      save: saveTimer,
+      render: render
+    });
+    setInterval(driver.step, 1000);
+    render(Date.now());
+    // en segundo plano el navegador frena el reloj: al volver se pone al dia de inmediato
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) driver.step(); });
+
+    document.getElementById("break-skip").addEventListener("click", function () {
+      var now = Date.now(); timer.skip(now); saveTimer(); render(now);
+    });
+    document.getElementById("break-snooze").addEventListener("click", function () {
+      var now = Date.now(); timer.snooze(now); saveTimer(); render(now);
+    });
+    document.getElementById("brk-reset").addEventListener("click", function () {
+      var now = Date.now(); timer.reset(now); saveTimer(); render(now);
+    });
+
+    function onCfgChange() {
+      cfg = VB.sanitizeConfig({ enabled: inEnabled.checked, workMin: inWork.value, breakMin: inBreak.value });
+      showCfg();
+      saveUIState({ breaks: cfg });
+      var now = Date.now();
+      timer.setConfig({ workMs: cfg.workMin * MIN, breakMs: cfg.breakMin * MIN });
+      timer.setEnabled(cfg.enabled, now);
+      saveTimer(); render(now);
+    }
+    inEnabled.addEventListener("change", onCfgChange);
+    inWork.addEventListener("change", onCfgChange);
+    inBreak.addEventListener("change", onCfgChange);
+
+    function setPanel(open) {
+      panel.classList.toggle("open", open);
+      btnBreaks.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+    btnBreaks.addEventListener("click", function (e) { e.stopPropagation(); setPanel(!panel.classList.contains("open")); });
+    document.addEventListener("click", function (e) {
+      if (panel.classList.contains("open") && !panel.contains(e.target)) setPanel(false);
+    });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") setPanel(false); });
+  })();
+
+  // ---------- dashboard de dominio (calculo en mastery.js, dibujo en dashboard.js) ----------
+  var MASTERY_KEY = "reader-mastery";
+  var btnDashboard = document.getElementById("btn-dashboard");
+
+  function postJson(url, body) {
+    return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) {
+        return r.json().then(function (j) {
+          if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+          return j;
+        });
+      });
+  }
+
+  // abre una nota y baja hasta el fragmento donde el scorer encontro la evidencia
+  function jumpToSnippet(snippet) {
+    var first = String(snippet || "").split(" | ")[0];
+    var needle = first.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*`]/g, "").replace(/\s+/g, " ").trim().slice(0, 40).toLowerCase();
+    if (!needle) return;
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        var nodes = document.querySelectorAll("#doc p, #doc li, #doc td, #doc th, #doc h1, #doc h2, #doc h3, #doc h4, #doc blockquote, #doc pre");
+        for (var i = 0; i < nodes.length; i++) {
+          if (nodes[i].textContent.replace(/\s+/g, " ").toLowerCase().indexOf(needle) >= 0) {
+            nodes[i].scrollIntoView({ block: "center" });
+            nodes[i].classList.add("reading");
+            (function (el) { setTimeout(function () { el.classList.remove("reading"); }, 2500); })(nodes[i]);
+            return;
+          }
+        }
+      });
+    });
+  }
+
+  function openNoteFromDashboard(rel, snippet) {
+    var parts = rel.split("/");
+    var cat = parts[0], name = parts.slice(1).join("/");
+    var entry = (DATA[cat] || []).filter(function (e) { return e.name === name; })[0];
+    if (!entry) return;
+    openMarkdown(entry, cat);
+    markActiveInList();
+    jumpToSnippet(snippet);
+  }
+
+  function getDashboard() {
+    if (!dashboard && window.ReaderDashboard) {
+      dashboard = ReaderDashboard.create({
+        container: document.getElementById("doc"),
+        scroller: document.querySelector("main"),
+        storeKey: MASTERY_KEY,
+        fetchJson: fetchJson,
+        postJson: postJson,
+        storage: {
+          get: function (key) { try { return localStorage.getItem(key); } catch (e) { return null; } },
+          set: function (key, value) { try { localStorage.setItem(key, value); } catch (e) { /* sin storage */ } }
+        },
+        confirm: function (msg) { return window.confirm(msg); },
+        openNote: openNoteFromDashboard,
+        runMermaid: function (el) {
+          if (!mermaidReady || !el) return;
+          try {
+            window.mermaid.run({ querySelector: "#doc .mermaid" }).then(wireMermaidZoom, function () { /* queda el texto fuente */ });
+          } catch (e) { /* queda el texto fuente */ }
+        }
+      });
+    }
+    return dashboard;
+  }
+
+  function openDashboard() {
+    var dash = getDashboard();
+    if (!dash) return;
+    leaveDecisiones();
+    stopSpeech();
+    view = "dash";
+    activeKey = ""; activeFileName = ""; activeContent = ""; docStale = false;
+    document.querySelector("main").classList.add("dash-view");
+    document.getElementById("current-file").textContent = "(dominio) Dashboard";
+    speechBlocks = [];
+    setSpeechEnabled(false);
+    btnDashboard.classList.add("on");
+    Array.prototype.forEach.call(document.querySelectorAll(".file-item.active"), function (b) { b.classList.remove("active"); });
+    saveUIState({ lastView: "dash" });
+    dash.show();
+  }
+
+  function leaveDashboard() {
+    if (view !== "dash") return;
+    view = "doc";
+    document.querySelector("main").classList.remove("dash-view");
+    btnDashboard.classList.remove("on");
+    if (dashboard) dashboard.hide();
+    saveUIState({ lastView: "doc" });
+  }
+
+  // segundo click: vuelve a la ultima nota (openMarkdown ya sale del dashboard);
+  // si no hubo ninguna, el dashboard se queda
+  btnDashboard.addEventListener("click", function () {
+    if (view !== "dash") { openDashboard(); return; }
+    reopenLastFile();
+  });
+
+  // ---------- decisiones por task (datos en /api/decisiones, dibujo en decisiones.js) ----------
+  var btnDecisiones = document.getElementById("btn-decisiones");
+
+  // sube hasta el tema dentro de la nota abierta (las cajas llevan data-tema; el nombre ya es [a-z0-9-]+)
+  function jumpToTopic(topic) {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(topic)) return;
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        var box = document.querySelector('#doc .tema[data-tema="' + topic + '"]');
+        if (!box) return;
+        box.scrollIntoView({ block: "center" });
+        box.classList.add("reading");
+        setTimeout(function () { box.classList.remove("reading"); }, 2500);
+      });
+    });
+  }
+
+  function openNoteFromDecisiones(file, topic) {
+    if (!DECISIONS_CAT) return;
+    var entry = (DATA[DECISIONS_CAT] || []).filter(function (e) { return e.name === file; })[0];
+    if (!entry) return;
+    openMarkdown(entry, DECISIONS_CAT);
+    markActiveInList();
+    if (topic) jumpToTopic(topic);
+  }
+
+  function getDecisiones() {
+    if (!decisiones && window.ReaderDecisiones) {
+      decisiones = ReaderDecisiones.create({
+        container: document.getElementById("doc"),
+        scroller: document.querySelector("main"),
+        fetchJson: fetchJson,
+        openNote: openNoteFromDecisiones
+      });
+    }
+    return decisiones;
+  }
+
+  function openDecisiones() {
+    var dec = getDecisiones();
+    if (!dec) return;
+    leaveDashboard();
+    stopSpeech();
+    view = "dec";
+    activeKey = ""; activeFileName = ""; activeContent = ""; docStale = false;
+    document.querySelector("main").classList.add("dec-view");
+    document.getElementById("current-file").textContent = "(decisiones) Que falta decidir por task";
+    speechBlocks = [];
+    setSpeechEnabled(false);
+    btnDecisiones.classList.add("on");
+    Array.prototype.forEach.call(document.querySelectorAll(".file-item.active"), function (b) { b.classList.remove("active"); });
+    saveUIState({ lastView: "dec" });
+    dec.show();
+  }
+
+  function leaveDecisiones() {
+    if (view !== "dec") return;
+    view = "doc";
+    document.querySelector("main").classList.remove("dec-view");
+    btnDecisiones.classList.remove("on");
+    if (decisiones) decisiones.hide();
+    saveUIState({ lastView: "doc" });
+  }
+
+  // segundo click: vuelve a la ultima nota
+  btnDecisiones.addEventListener("click", function () {
+    if (view !== "dec") { openDecisiones(); return; }
+    reopenLastFile();
+  });
+
+  // ---------- init: todo automático, sin pedir nada al usuario ----------
+  loadConfig().then(loadAndRender).then(function () {
+    var fuentePath = new URLSearchParams(window.location.search).get("fuente");
+    if (!fuentePath) return;
+    fetch("/fuente/" + fuentePath.split("/").map(encodeURIComponent).join("/") + "?raw=1")
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (txt) {
+        var name = fuentePath.split("/").pop() || fuentePath;
+        openMarkdown({ name: name, content: txt }, "fuente", false);
+      })
+      .catch(function () {});
+  });
+})();
+</script>
+</body>
+</html>
